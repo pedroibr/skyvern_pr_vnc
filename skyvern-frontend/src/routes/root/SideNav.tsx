@@ -7,6 +7,7 @@ import {
   GearIcon,
   GlobeIcon,
   LightningBoltIcon,
+  StackIcon,
 } from "@radix-ui/react-icons";
 import { KeyIcon } from "@/components/icons/KeyIcon.tsx";
 
@@ -41,6 +42,11 @@ function SideNav() {
             label: "Browsers",
             to: "/browser-sessions",
             icon: <GlobeIcon className="size-6" />,
+          },
+          {
+            label: "Profiles",
+            to: "/browser-profiles",
+            icon: <StackIcon className="size-6" />,
           },
         ]}
       />

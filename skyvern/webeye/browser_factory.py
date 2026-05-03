@@ -35,6 +35,39 @@ from skyvern.webeye.browser_artifacts import BrowserArtifacts, VideoArtifact
 LOG = structlog.get_logger()
 
 BrowserCleanupFunc = Callable[[], None] | None
+TRANSIENT_BROWSER_PROFILE_FILENAMES = {
+    "DevToolsActivePort",
+    "LOCK",
+    "SingletonCookie",
+    "SingletonLock",
+    "SingletonSocket",
+}
+
+
+def _should_skip_browser_profile_entry(path: Path) -> bool:
+    return path.name in TRANSIENT_BROWSER_PROFILE_FILENAMES or path.name.endswith(".lock")
+
+
+def _prepare_browser_profile_user_data_dir(profile_dir: str) -> str:
+    source_dir = Path(profile_dir)
+    target_dir = Path(make_temp_directory(prefix="skyvern_browser_profile_"))
+
+    for root, dirs, files in os.walk(source_dir):
+        root_path = Path(root)
+        relative_root = root_path.relative_to(source_dir)
+        target_root = target_dir / relative_root
+        target_root.mkdir(parents=True, exist_ok=True)
+
+        dirs[:] = [directory for directory in dirs if not _should_skip_browser_profile_entry(Path(directory))]
+        for file_name in files:
+            source_file_path = root_path / file_name
+            if _should_skip_browser_profile_entry(source_file_path):
+                continue
+            target_file_path = target_root / file_name
+            target_file_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source_file_path, target_file_path)
+
+    return str(target_dir)
 
 
 def set_browser_console_log(browser_context: BrowserContext, browser_artifacts: BrowserArtifacts) -> None:
@@ -269,7 +302,7 @@ class BrowserContextFactory:
             if proxy_config:
                 args["proxy"] = proxy_config
 
-        if isinstance(proxy_location, ProxyLocation):
+        if not proxy_url and isinstance(proxy_location, ProxyLocation):
             if tz_info := get_tzinfo_from_proxy(proxy_location=proxy_location):
                 args["timezone_id"] = tz_info.key
         return args
@@ -529,6 +562,30 @@ def _is_chrome_running() -> bool:
     return False
 
 
+async def _resolve_profile_proxy_url(
+    *,
+    organization_id: str | None,
+    browser_profile_id: str | None,
+    proxy_url: str | None,
+) -> str | None:
+    if proxy_url or not browser_profile_id or not organization_id:
+        return proxy_url
+
+    profile = await app.DATABASE.get_browser_profile(
+        profile_id=browser_profile_id,
+        organization_id=organization_id,
+    )
+    if not profile or not profile.proxy_url:
+        return proxy_url
+
+    LOG.info(
+        "Using default proxy from browser profile",
+        browser_profile_id=browser_profile_id,
+        organization_id=organization_id,
+    )
+    return profile.proxy_url
+
+
 async def _create_headless_chromium(
     playwright: Playwright,
     proxy_location: ProxyLocation | None = None,
@@ -546,6 +603,11 @@ async def _create_headless_chromium(
     # Check for browser_profile_id and load from storage if available
     browser_profile_id = cast(str | None, kwargs.get("browser_profile_id"))
     organization_id_for_profile = cast(str | None, kwargs.get("organization_id"))
+    effective_proxy_url = await _resolve_profile_proxy_url(
+        organization_id=organization_id_for_profile,
+        browser_profile_id=browser_profile_id,
+        proxy_url=cast(str | None, kwargs.get("proxy_url")),
+    )
     user_data_dir: str | None = None
 
     if browser_profile_id and organization_id_for_profile:
@@ -554,11 +616,12 @@ async def _create_headless_chromium(
             profile_id=browser_profile_id,
         )
         if profile_dir:
-            user_data_dir = profile_dir
+            user_data_dir = _prepare_browser_profile_user_data_dir(profile_dir)
             LOG.info(
                 "Using browser profile",
                 browser_profile_id=browser_profile_id,
                 profile_dir=profile_dir,
+                working_profile_dir=user_data_dir,
             )
         else:
             LOG.warning(
@@ -579,7 +642,7 @@ async def _create_headless_chromium(
     display: str | None = kwargs.get("display")
     browser_args = BrowserContextFactory.build_browser_args(
         proxy_location=proxy_location,
-        proxy_url=cast(str | None, kwargs.get("proxy_url")),
+        proxy_url=effective_proxy_url,
         cdp_port=cdp_port,
         display=display,
         extra_http_headers=extra_http_headers,
@@ -616,6 +679,11 @@ async def _create_headful_chromium(
     # Check for browser_profile_id and load from storage if available
     browser_profile_id = cast(str | None, kwargs.get("browser_profile_id"))
     organization_id_for_profile = cast(str | None, kwargs.get("organization_id"))
+    effective_proxy_url = await _resolve_profile_proxy_url(
+        organization_id=organization_id_for_profile,
+        browser_profile_id=browser_profile_id,
+        proxy_url=cast(str | None, kwargs.get("proxy_url")),
+    )
     user_data_dir: str | None = None
 
     if browser_profile_id and organization_id_for_profile:
@@ -624,11 +692,12 @@ async def _create_headful_chromium(
             profile_id=browser_profile_id,
         )
         if profile_dir:
-            user_data_dir = profile_dir
+            user_data_dir = _prepare_browser_profile_user_data_dir(profile_dir)
             LOG.info(
                 "Using browser profile",
                 browser_profile_id=browser_profile_id,
                 profile_dir=profile_dir,
+                working_profile_dir=user_data_dir,
             )
         else:
             LOG.warning(
@@ -649,7 +718,7 @@ async def _create_headful_chromium(
     display: str | None = kwargs.get("display")
     browser_args = BrowserContextFactory.build_browser_args(
         proxy_location=proxy_location,
-        proxy_url=cast(str | None, kwargs.get("proxy_url")),
+        proxy_url=effective_proxy_url,
         cdp_port=cdp_port,
         display=display,
         extra_http_headers=extra_http_headers,

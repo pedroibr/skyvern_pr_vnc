@@ -4343,6 +4343,7 @@ class AgentDB(BaseAlchemyDB):
         organization_id: str,
         name: str,
         description: str | None = None,
+        proxy_url: str | None = None,
     ) -> BrowserProfile:
         try:
             async with self.Session() as session:
@@ -4350,6 +4351,7 @@ class AgentDB(BaseAlchemyDB):
                     organization_id=organization_id,
                     name=name,
                     description=description,
+                    proxy_url=proxy_url,
                 )
                 session.add(browser_profile)
                 await session.commit()
@@ -4421,6 +4423,36 @@ class AgentDB(BaseAlchemyDB):
             LOG.error("SQLAlchemyError in delete_browser_profile", exc_info=True)
             raise
 
+    async def update_browser_profile(
+        self,
+        profile_id: str,
+        organization_id: str,
+        *,
+        name: str,
+        description: str | None = None,
+        proxy_url: str | None = None,
+    ) -> BrowserProfile:
+        try:
+            async with self.Session() as session:
+                query = (
+                    select(BrowserProfileModel)
+                    .filter_by(browser_profile_id=profile_id)
+                    .filter_by(organization_id=organization_id)
+                    .filter(BrowserProfileModel.deleted_at.is_(None))
+                )
+                browser_profile = (await session.scalars(query)).first()
+                if not browser_profile:
+                    raise BrowserProfileNotFound(profile_id=profile_id, organization_id=organization_id)
+                browser_profile.name = name
+                browser_profile.description = description
+                browser_profile.proxy_url = proxy_url
+                await session.commit()
+                await session.refresh(browser_profile)
+                return BrowserProfile.model_validate(browser_profile)
+        except SQLAlchemyError:
+            LOG.error("SQLAlchemyError in update_browser_profile", exc_info=True)
+            raise
+
     async def get_active_persistent_browser_sessions(
         self,
         organization_id: str,
@@ -4436,6 +4468,35 @@ class AgentDB(BaseAlchemyDB):
                     .filter_by(completed_at=None)
                     .filter(
                         PersistentBrowserSessionModel.created_at > datetime.utcnow() - timedelta(hours=active_hours)
+                    )
+                )
+                sessions = result.scalars().all()
+                return [PersistentBrowserSession.model_validate(session) for session in sessions]
+        except SQLAlchemyError:
+            LOG.error("SQLAlchemyError", exc_info=True)
+            raise
+        except Exception:
+            LOG.error("UnexpectedError", exc_info=True)
+            raise
+
+    async def get_unfinished_local_persistent_browser_sessions(
+        self,
+        organization_id: str,
+    ) -> list[PersistentBrowserSession]:
+        """Get all unfinished local persistent browser sessions holding localhost addresses."""
+        try:
+            async with self.Session() as session:
+                result = await session.execute(
+                    select(PersistentBrowserSessionModel)
+                    .filter_by(organization_id=organization_id)
+                    .filter_by(deleted_at=None)
+                    .filter_by(completed_at=None)
+                    .filter(PersistentBrowserSessionModel.browser_address.is_not(None))
+                    .filter(
+                        or_(
+                            PersistentBrowserSessionModel.browser_address.like("http://localhost:%"),
+                            PersistentBrowserSessionModel.browser_address.like("http://127.0.0.1:%"),
+                        )
                     )
                 )
                 sessions = result.scalars().all()
@@ -4542,6 +4603,7 @@ class AgentDB(BaseAlchemyDB):
     async def create_persistent_browser_session(
         self,
         organization_id: str,
+        browser_profile_id: str | None = None,
         runnable_type: str | None = None,
         runnable_id: str | None = None,
         timeout_minutes: int | None = None,
@@ -4557,6 +4619,7 @@ class AgentDB(BaseAlchemyDB):
             async with self.Session() as session:
                 browser_session = PersistentBrowserSessionModel(
                     organization_id=organization_id,
+                    browser_profile_id=browser_profile_id,
                     runnable_type=runnable_type,
                     runnable_id=runnable_id,
                     timeout_minutes=timeout_minutes,

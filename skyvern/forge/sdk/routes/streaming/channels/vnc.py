@@ -495,6 +495,7 @@ async def get_vnc_channel_for_browser_session(
                 browser_state = await app.BROWSER_MANAGER._create_browser_state(
                     url="about:blank",
                     organization_id=organization_id,
+                    browser_profile_id=persistent_session.browser_profile_id if persistent_session else None,
                     proxy_location=persistent_session.proxy_location if persistent_session else None,
                     proxy_url=persistent_session.proxy_url if persistent_session else None,
                     display=resources.display,
@@ -503,6 +504,7 @@ async def get_vnc_channel_for_browser_session(
                 await browser_state.get_or_create_page(
                     url="about:blank",
                     organization_id=organization_id,
+                    browser_profile_id=persistent_session.browser_profile_id if persistent_session else None,
                     proxy_location=persistent_session.proxy_location if persistent_session else None,
                     proxy_url=persistent_session.proxy_url if persistent_session else None,
                 )

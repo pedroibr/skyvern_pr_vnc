@@ -1,0 +1,12 @@
+interface BrowserProfile {
+  browser_profile_id: string;
+  organization_id: string;
+  name: string;
+  description: string | null;
+  proxy_url: string | null;
+  created_at: string;
+  modified_at: string;
+  deleted_at: string | null;
+}
+
+export { type BrowserProfile };

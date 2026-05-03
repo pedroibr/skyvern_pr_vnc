@@ -845,6 +845,7 @@ class PersistentBrowserSessionModel(Base):
 
     persistent_browser_session_id = Column(String, primary_key=True, default=generate_persistent_browser_session_id)
     organization_id = Column(String, nullable=False, index=True)
+    browser_profile_id = Column(String, nullable=True, index=True)
     runnable_type = Column(String, nullable=True)
     runnable_id = Column(String, nullable=True, index=True)
     browser_id = Column(String, nullable=True)
@@ -875,6 +876,7 @@ class BrowserProfileModel(Base):
     organization_id = Column(String, nullable=False)
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)
+    proxy_url = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     modified_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
     deleted_at = Column(DateTime, nullable=True)

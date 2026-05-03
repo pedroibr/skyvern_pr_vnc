@@ -26,9 +26,12 @@ from skyvern.forge.sdk.routes.routers import base_router
 from skyvern.forge.sdk.schemas.browser_profiles import (
     BrowserProfile,
     CreateBrowserProfileRequest,
+    UpdateBrowserProfileRequest,
 )
 from skyvern.forge.sdk.schemas.organizations import Organization
 from skyvern.forge.sdk.services import org_auth_service
+from skyvern.schemas.browser_sessions import CreateBrowserSessionRequest
+from skyvern.webeye.schemas import BrowserSessionResponse
 
 LOG = structlog.get_logger()
 
@@ -92,6 +95,7 @@ async def create_browser_profile(
             organization_id=organization_id,
             name=request.name,
             description=request.description,
+            proxy_url=request.proxy_url,
             browser_session_id=browser_session_id,
         )
 
@@ -101,6 +105,7 @@ async def create_browser_profile(
         organization_id=organization_id,
         name=request.name,
         description=request.description,
+        proxy_url=request.proxy_url,
         workflow_run_id=workflow_run_id,
     )
 
@@ -283,11 +288,98 @@ async def delete_browser_profile(
     )
 
 
+@base_router.patch(
+    "/browser_profiles/{profile_id}",
+    response_model=BrowserProfile,
+    tags=["Browser Profiles"],
+    summary="Update browser profile",
+    description="Update a browser profile name, description, or default proxy URL.",
+    responses={
+        200: {"description": "Successfully updated browser profile"},
+        404: {"description": "Browser profile not found"},
+        409: {"description": "Browser profile name already exists"},
+    },
+)
+@base_router.patch(
+    "/browser_profiles/{profile_id}/",
+    response_model=BrowserProfile,
+    include_in_schema=False,
+)
+async def update_browser_profile(
+    request: UpdateBrowserProfileRequest,
+    profile_id: str = Path(
+        ...,
+        description="The ID of the browser profile. browser_profile_id starts with `bp_`",
+        examples=["bp_123456"],
+    ),
+    current_org: Organization = Depends(org_auth_service.get_current_org),
+) -> BrowserProfile:
+    organization_id = current_org.organization_id
+    LOG.info(
+        "Updating browser profile",
+        organization_id=organization_id,
+        browser_profile_id=profile_id,
+    )
+
+    try:
+        return await app.DATABASE.update_browser_profile(
+            profile_id=profile_id,
+            organization_id=organization_id,
+            name=request.name,
+            description=request.description,
+            proxy_url=request.proxy_url,
+        )
+    except IntegrityError as exc:
+        _handle_duplicate_profile_name(organization_id=organization_id, name=request.name, exc=exc)
+
+
+@base_router.post(
+    "/browser_profiles/{profile_id}/browser_sessions",
+    response_model=BrowserSessionResponse,
+    tags=["Browser Profiles"],
+    summary="Open browser session from profile",
+    description="Create a browser session from a browser profile, optionally overriding its default proxy.",
+    responses={
+        200: {"description": "Successfully created browser session from browser profile"},
+        404: {"description": "Browser profile not found"},
+    },
+)
+@base_router.post(
+    "/browser_profiles/{profile_id}/browser_sessions/",
+    response_model=BrowserSessionResponse,
+    include_in_schema=False,
+)
+async def open_browser_profile_session(
+    request: CreateBrowserSessionRequest = CreateBrowserSessionRequest(),
+    profile_id: str = Path(
+        ...,
+        description="The ID of the browser profile. browser_profile_id starts with `bp_`",
+        examples=["bp_123456"],
+    ),
+    current_org: Organization = Depends(org_auth_service.get_current_org),
+) -> BrowserSessionResponse:
+    organization_id = current_org.organization_id
+    profile = await app.DATABASE.get_browser_profile(profile_id=profile_id, organization_id=organization_id)
+    if not profile:
+        raise BrowserProfileNotFound(profile_id=profile_id, organization_id=organization_id)
+
+    browser_session = await app.PERSISTENT_SESSIONS_MANAGER.create_session(
+        organization_id=organization_id,
+        browser_profile_id=profile_id,
+        timeout_minutes=request.timeout,
+        proxy_location=request.proxy_location,
+        proxy_url=request.proxy_url or profile.proxy_url,
+        extensions=request.extensions,
+    )
+    return await BrowserSessionResponse.from_browser_session(browser_session)
+
+
 async def _create_profile_from_session(
     *,
     organization_id: str,
     name: str,
     description: str | None,
+    proxy_url: str | None,
     browser_session_id: str,
 ) -> BrowserProfile:
     browser_session = await app.DATABASE.get_persistent_browser_session(browser_session_id, organization_id)
@@ -322,6 +414,7 @@ async def _create_profile_from_session(
             organization_id=organization_id,
             name=name,
             description=description,
+            proxy_url=proxy_url or browser_session.proxy_url,
         )
     except IntegrityError as exc:
         _handle_duplicate_profile_name(organization_id=organization_id, name=name, exc=exc)
@@ -357,6 +450,7 @@ async def _create_profile_from_workflow_run(
     organization_id: str,
     name: str,
     description: str | None,
+    proxy_url: str | None,
     workflow_run_id: str,
 ) -> BrowserProfile:
     workflow_run = await app.DATABASE.get_workflow_run(workflow_run_id, organization_id=organization_id)
@@ -425,6 +519,7 @@ async def _create_profile_from_workflow_run(
             organization_id=organization_id,
             name=name,
             description=description,
+            proxy_url=proxy_url or workflow_run.proxy_url,
         )
     except IntegrityError as exc:
         _handle_duplicate_profile_name(organization_id=organization_id, name=name, exc=exc)

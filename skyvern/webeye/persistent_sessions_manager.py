@@ -247,9 +247,11 @@ class PersistentSessionsManager:
                         return resources
 
             used_slots: set[int] = set()
-            active_sessions = await self.database.get_active_persistent_browser_sessions(organization_id)
-            for active in active_sessions:
-                if not active.browser_address:
+            unfinished_local_sessions = await self.database.get_unfinished_local_persistent_browser_sessions(
+                organization_id
+            )
+            for active in unfinished_local_sessions:
+                if not active.browser_address or active.persistent_browser_session_id == session_id:
                     continue
                 parsed = urlparse(active.browser_address)
                 if parsed.hostname not in {"localhost", "127.0.0.1"} or parsed.port is None:
@@ -372,6 +374,7 @@ class PersistentSessionsManager:
     async def create_session(
         self,
         organization_id: str,
+        browser_profile_id: str | None = None,
         runnable_id: str | None = None,
         runnable_type: str | None = None,
         timeout_minutes: int | None = None,
@@ -388,6 +391,7 @@ class PersistentSessionsManager:
 
         browser_session_db = await self.database.create_persistent_browser_session(
             organization_id=organization_id,
+            browser_profile_id=browser_profile_id,
             runnable_type=runnable_type,
             runnable_id=runnable_id,
             timeout_minutes=timeout_minutes,
@@ -432,6 +436,7 @@ class PersistentSessionsManager:
     async def close_session(self, organization_id: str, browser_session_id: str) -> None:
         """Close a specific browser session."""
         browser_session = self._browser_sessions.get(browser_session_id)
+        persistent_session = await self.database.get_persistent_browser_session(browser_session_id, organization_id)
         if browser_session:
             LOG.info(
                 "Closing browser session",
@@ -439,27 +444,7 @@ class PersistentSessionsManager:
                 session_id=browser_session_id,
             )
 
-            # Export session profile before closing (so it can be used to create browser profiles)
             browser_artifacts = browser_session.browser_state.browser_artifacts
-            if browser_artifacts and browser_artifacts.browser_session_dir:
-                try:
-                    await app.STORAGE.store_browser_profile(
-                        organization_id=organization_id,
-                        profile_id=browser_session_id,
-                        directory=browser_artifacts.browser_session_dir,
-                    )
-                    LOG.info(
-                        "Exported browser session profile",
-                        browser_session_id=browser_session_id,
-                        organization_id=organization_id,
-                    )
-                except Exception:
-                    LOG.exception(
-                        "Failed to export browser session profile",
-                        browser_session_id=browser_session_id,
-                        organization_id=organization_id,
-                    )
-
             self._browser_sessions.pop(browser_session_id, None)
 
             try:
@@ -477,6 +462,46 @@ class PersistentSessionsManager:
                     session_id=browser_session_id,
                     exc_info=True,
                 )
+
+            if browser_artifacts and browser_artifacts.browser_session_dir:
+                if persistent_session and persistent_session.browser_profile_id:
+                    try:
+                        await app.STORAGE.store_browser_profile(
+                            organization_id=organization_id,
+                            profile_id=persistent_session.browser_profile_id,
+                            directory=browser_artifacts.browser_session_dir,
+                        )
+                        LOG.info(
+                            "Persisted browser profile changes from session",
+                            browser_session_id=browser_session_id,
+                            browser_profile_id=persistent_session.browser_profile_id,
+                            organization_id=organization_id,
+                        )
+                    except Exception:
+                        LOG.exception(
+                            "Failed to persist browser profile changes from session",
+                            browser_session_id=browser_session_id,
+                            browser_profile_id=persistent_session.browser_profile_id,
+                            organization_id=organization_id,
+                        )
+
+                try:
+                    await app.STORAGE.store_browser_profile(
+                        organization_id=organization_id,
+                        profile_id=browser_session_id,
+                        directory=browser_artifacts.browser_session_dir,
+                    )
+                    LOG.info(
+                        "Exported browser session profile",
+                        browser_session_id=browser_session_id,
+                        organization_id=organization_id,
+                    )
+                except Exception:
+                    LOG.exception(
+                        "Failed to export browser session profile",
+                        browser_session_id=browser_session_id,
+                        organization_id=organization_id,
+                    )
         else:
             LOG.info(
                 "Browser session not found in memory, marking as deleted in database",
