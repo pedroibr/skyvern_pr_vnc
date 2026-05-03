@@ -376,6 +376,7 @@ class PersistentSessionsManager:
         runnable_type: str | None = None,
         timeout_minutes: int | None = None,
         proxy_location: ProxyLocationInput = None,
+        proxy_url: str | None = None,
         extensions: list[Extensions] | None = None,
     ) -> PersistentBrowserSession:
         """Create a new browser session for an organization and return its ID with the browser state."""
@@ -391,6 +392,7 @@ class PersistentSessionsManager:
             runnable_id=runnable_id,
             timeout_minutes=timeout_minutes,
             proxy_location=proxy_location,
+            proxy_url=proxy_url,
             extensions=extensions,
         )
 

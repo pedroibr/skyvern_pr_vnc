@@ -854,6 +854,7 @@ class PersistentBrowserSessionModel(Base):
     ip_address = Column(String, nullable=True)
     ecs_task_arn = Column(String, nullable=True)
     proxy_location = Column(String, nullable=True)
+    proxy_url = Column(String, nullable=True)
     extensions = Column(JSON, nullable=True)
     started_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)

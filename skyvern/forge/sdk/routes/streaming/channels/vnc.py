@@ -483,6 +483,7 @@ async def get_vnc_channel_for_browser_session(
         existing_state = await app.PERSISTENT_SESSIONS_MANAGER.get_browser_state(
             browser_session_id, organization_id=organization_id
         )
+        persistent_session = await app.DATABASE.get_persistent_browser_session(browser_session_id, organization_id)
         if existing_state is None:
             ctx = SkyvernContext(
                 request_id=str(uuid.uuid4()),
@@ -494,12 +495,16 @@ async def get_vnc_channel_for_browser_session(
                 browser_state = await app.BROWSER_MANAGER._create_browser_state(
                     url="about:blank",
                     organization_id=organization_id,
+                    proxy_location=persistent_session.proxy_location if persistent_session else None,
+                    proxy_url=persistent_session.proxy_url if persistent_session else None,
                     display=resources.display,
                     cdp_port=resources.cdp_port,
                 )
                 await browser_state.get_or_create_page(
                     url="about:blank",
                     organization_id=organization_id,
+                    proxy_location=persistent_session.proxy_location if persistent_session else None,
+                    proxy_url=persistent_session.proxy_url if persistent_session else None,
                 )
                 await app.PERSISTENT_SESSIONS_MANAGER.set_browser_state(browser_session_id, browser_state)
                 await app.DATABASE.set_persistent_browser_session_browser_address(

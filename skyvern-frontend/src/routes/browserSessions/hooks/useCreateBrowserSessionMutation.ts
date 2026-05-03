@@ -15,9 +15,11 @@ function useCreateBrowserSessionMutation() {
   return useMutation({
     mutationFn: async ({
       proxyLocation = null,
+      proxyUrl = null,
       timeout = null,
     }: {
       proxyLocation: ProxyLocation | null;
+      proxyUrl: string | null;
       timeout: number | null;
     }) => {
       const client = await getClient(credentialGetter, "sans-api-v1");
@@ -25,6 +27,7 @@ function useCreateBrowserSessionMutation() {
         "/browser_sessions",
         {
           proxy_location: proxyLocation,
+          proxy_url: proxyUrl,
           timeout,
         },
       );

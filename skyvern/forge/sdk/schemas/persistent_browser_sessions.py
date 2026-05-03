@@ -43,6 +43,7 @@ class PersistentBrowserSession(BaseModel):
     status: str | None = None
     timeout_minutes: int | None = None
     proxy_location: ProxyLocation | None = None
+    proxy_url: str | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
     created_at: datetime

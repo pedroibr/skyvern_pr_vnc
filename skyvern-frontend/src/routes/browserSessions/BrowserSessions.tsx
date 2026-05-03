@@ -64,9 +64,11 @@ function BrowserSessions() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [sessionOptions, setSessionOptions] = useState<{
     proxyLocation: ProxyLocation;
+    proxyUrl: string;
     timeoutMinutes: number;
   }>({
     proxyLocation: ProxyLocation.Residential,
+    proxyUrl: "",
     timeoutMinutes: 60,
   });
 
@@ -332,7 +334,7 @@ function BrowserSessions() {
                 <div className="space-y-2">
                   <div className="flex gap-2">
                     <Label>Proxy Location</Label>
-                    <HelpTooltip content="Route Skyvern through one of our available proxies." />
+                    <HelpTooltip content="Route Skyvern through one of our available proxies. Ignored when a custom proxy URL is provided below." />
                   </div>
                   <ProxySelector
                     value={sessionOptions.proxyLocation}
@@ -340,6 +342,22 @@ function BrowserSessions() {
                       setSessionOptions({
                         ...sessionOptions,
                         proxyLocation: value,
+                      });
+                    }}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Label>Custom Proxy URL</Label>
+                    <HelpTooltip content="Optional explicit proxy URL, for example http://user:pass@host:port. This overrides Proxy Location for this browser session." />
+                  </div>
+                  <Input
+                    value={sessionOptions.proxyUrl}
+                    placeholder="http://user:pass@host:port"
+                    onChange={(event) => {
+                      setSessionOptions({
+                        ...sessionOptions,
+                        proxyUrl: event.target.value,
                       });
                     }}
                   />
@@ -373,6 +391,7 @@ function BrowserSessions() {
                   onClick={() => {
                     createBrowserSessionMutation.mutate({
                       proxyLocation: sessionOptions.proxyLocation,
+                      proxyUrl: sessionOptions.proxyUrl.trim() || null,
                       timeout: sessionOptions.timeoutMinutes,
                     });
                   }}
