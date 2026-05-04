@@ -1,0 +1,514 @@
+# Skyvern Playwright Control API
+
+Esta API cria uma browser session do Skyvern e permite controlar o navegador por comandos estilo Playwright via REST. Ela foi criada como um modo paralelo aos workflows do Skyvern: usa a mesma infraestrutura de browser sessions, profiles, proxy e persistencia de profile, mas nao executa um workflow Skyvern.
+
+## Base URL
+
+Local no servidor:
+
+```bash
+http://127.0.0.1:8000/v1
+```
+
+URL publica:
+
+```bash
+https://skyvern.pedroraimundo.com/v1
+```
+
+Todos os requests precisam da API key:
+
+```bash
+x-api-key: SUA_API_KEY
+```
+
+No servidor, a chave pode ser lida assim:
+
+```bash
+KEY=$(grep '^VITE_SKYVERN_API_KEY=' /root/skyvern/skyvern-frontend/.env | cut -d= -f2-)
+```
+
+## Fluxo Basico
+
+1. Criar uma Playwright session.
+2. Executar acoes na session.
+3. Fechar a session quando terminar.
+
+Importante: sempre feche a session no final para liberar slot local, fechar Chrome corretamente e persistir alteracoes do profile, quando houver profile.
+
+## Criar Session
+
+Endpoint:
+
+```http
+POST /v1/playwright/sessions
+```
+
+Exemplo:
+
+```bash
+curl -s -X POST https://skyvern.pedroraimundo.com/v1/playwright/sessions \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com",
+    "timeout": 5
+  }'
+```
+
+Resposta:
+
+```json
+{
+  "playwright_session_id": "pbs_524724646208124226",
+  "browser_session_id": "pbs_524724646208124226",
+  "organization_id": "o_480479466260475224",
+  "browser_profile_id": null,
+  "browser_address": "http://localhost:9223",
+  "app_url": "https://skyvern.pedroraimundo.com/browser-session/pbs_524724646208124226",
+  "current_url": "https://example.com/",
+  "title": "Example Domain",
+  "started_at": "2026-05-04T00:39:44.665842",
+  "completed_at": null,
+  "created_at": "2026-05-04T00:39:37.615466",
+  "modified_at": "2026-05-04T00:39:44.667912"
+}
+```
+
+O `playwright_session_id` e o `browser_session_id` sao o mesmo ID (`pbs_...`). Use esse ID nos proximos comandos.
+
+Use `app_url` para abrir o stream visual do browser pela interface publica do Skyvern.
+
+Nao use `browser_address` como link publico. Esse campo e o endereco CDP interno do Chrome usado pelo backend, por exemplo `http://localhost:9223`. Expor CDP publicamente nao e recomendado.
+
+## Criar Session com Profile
+
+Endpoint:
+
+```http
+POST /v1/browser_profiles/{profile_id}/playwright_sessions
+```
+
+Exemplo:
+
+```bash
+PROFILE_ID="bp_123456"
+
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/browser_profiles/$PROFILE_ID/playwright_sessions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://instagram.com",
+    "timeout": 30
+  }'
+```
+
+Comportamento:
+
+- Se o profile tiver `proxy_url` default, a session usa esse proxy.
+- Se o request passar `proxy_url`, o proxy do request sobrescreve o default do profile.
+- Ao fechar a session, as alteracoes do navegador sao persistidas de volta no profile.
+
+## Criar Session com Proxy Manual
+
+Endpoint:
+
+```http
+POST /v1/playwright/sessions
+```
+
+Exemplo:
+
+```bash
+curl -s -X POST https://skyvern.pedroraimundo.com/v1/playwright/sessions \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com",
+    "timeout": 30,
+    "proxy_url": "http://user:password@host:port"
+  }'
+```
+
+Prioridade de proxy:
+
+1. `proxy_url` passado no request.
+2. `proxy_url` default do profile, se a session foi criada com profile.
+3. Proxy padrao/configurado do ambiente, se aplicavel.
+
+## Executar Acao
+
+Endpoint:
+
+```http
+POST /v1/playwright/sessions/{playwright_session_id}/actions
+```
+
+Formato geral:
+
+```json
+{
+  "action": "goto",
+  "timeout_ms": 30000
+}
+```
+
+### Abrir URL
+
+```bash
+SESSION_ID="pbs_524724646208124226"
+
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "goto",
+    "url": "https://example.com",
+    "timeout_ms": 30000
+  }'
+```
+
+### Clicar por Selector
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "click",
+    "selector": "button[type=\"submit\"]",
+    "timeout_ms": 30000
+  }'
+```
+
+### Clicar por Coordenada
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "mouse_click",
+    "x": 500,
+    "y": 300,
+    "button": "left",
+    "click_count": 1
+  }'
+```
+
+### Preencher Campo
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "fill",
+    "selector": "input[name=\"email\"]",
+    "text": "email@example.com",
+    "timeout_ms": 30000
+  }'
+```
+
+### Digitar Texto
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "type",
+    "selector": "textarea",
+    "text": "Texto para digitar"
+  }'
+```
+
+### Pressionar Tecla
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "press",
+    "key": "Enter"
+  }'
+```
+
+### Scroll
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "scroll",
+    "delta_y": 800
+  }'
+```
+
+### Esperar Selector
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "wait_for_selector",
+    "selector": "main",
+    "timeout_ms": 30000
+  }'
+```
+
+### Esperar Tempo
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "wait",
+    "wait_seconds": 3
+  }'
+```
+
+### Executar JavaScript
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "evaluate",
+    "expression": "() => document.title"
+  }'
+```
+
+## Snapshot da Pagina
+
+Endpoint:
+
+```http
+GET /v1/playwright/sessions/{playwright_session_id}/snapshot
+```
+
+Exemplo:
+
+```bash
+curl -s "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/snapshot" \
+  -H "x-api-key: $KEY"
+```
+
+O snapshot retorna:
+
+- URL atual.
+- Titulo da pagina.
+- Texto visivel do body.
+- Lista dos principais elementos interativos visiveis, com selector aproximado e coordenadas.
+
+Tambem pode ser chamado via `/actions`:
+
+```json
+{
+  "action": "snapshot"
+}
+```
+
+## Screenshot
+
+Endpoint:
+
+```http
+GET /v1/playwright/sessions/{playwright_session_id}/screenshot
+```
+
+Exemplo:
+
+```bash
+curl -s "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/screenshot" \
+  -H "x-api-key: $KEY"
+```
+
+O resultado retorna `screenshot_base64` em PNG.
+
+Tambem pode ser chamado via `/actions`:
+
+```json
+{
+  "action": "screenshot",
+  "full_page": true
+}
+```
+
+## Consultar Session
+
+Endpoint:
+
+```http
+GET /v1/playwright/sessions/{playwright_session_id}
+```
+
+Exemplo:
+
+```bash
+curl -s "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID" \
+  -H "x-api-key: $KEY"
+```
+
+## Fechar Session
+
+Endpoint:
+
+```http
+POST /v1/playwright/sessions/{playwright_session_id}/close
+```
+
+Exemplo:
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/close" \
+  -H "x-api-key: $KEY"
+```
+
+Ao fechar:
+
+- O browser e fechado.
+- O slot local e liberado.
+- Se a session usou profile, cookies/storage/estado sao persistidos de volta no profile.
+- A session fica marcada como fechada e nao pode mais receber acoes.
+
+## Campos de CreatePlaywrightSessionRequest
+
+```json
+{
+  "browser_profile_id": "bp_123456",
+  "timeout": 60,
+  "proxy_location": null,
+  "proxy_url": "http://user:password@host:port",
+  "url": "https://example.com",
+  "extensions": null
+}
+```
+
+Campos:
+
+- `browser_profile_id`: profile opcional para iniciar o browser com cookies/storage persistidos.
+- `timeout`: timeout da session em minutos. Minimo 5, maximo 1440.
+- `proxy_location`: localizacao do proxy gerenciado, se usado.
+- `proxy_url`: proxy manual. Sobrescreve proxy default do profile.
+- `url`: URL inicial opcional.
+- `extensions`: extensoes de browser, se necessario.
+
+## Campos de PlaywrightActionRequest
+
+```json
+{
+  "action": "goto",
+  "url": "https://example.com",
+  "selector": "input[name=\"email\"]",
+  "text": "texto",
+  "key": "Enter",
+  "expression": "() => document.title",
+  "arg": null,
+  "x": 100,
+  "y": 200,
+  "delta_x": 0,
+  "delta_y": 800,
+  "button": "left",
+  "click_count": 1,
+  "timeout_ms": 30000,
+  "wait_seconds": 1,
+  "full_page": true
+}
+```
+
+Acoes suportadas:
+
+- `goto`
+- `click`
+- `fill`
+- `press`
+- `type`
+- `scroll`
+- `mouse_move`
+- `mouse_click`
+- `wait_for_selector`
+- `wait`
+- `evaluate`
+- `screenshot`
+- `snapshot`
+
+## Resposta de Action
+
+Sucesso:
+
+```json
+{
+  "action": "goto",
+  "status": "success",
+  "current_url": "https://example.com/",
+  "title": "Example Domain",
+  "result": {
+    "status": 200,
+    "url": "https://example.com/"
+  },
+  "screenshot_base64": null,
+  "snapshot": null,
+  "error": null
+}
+```
+
+Falha:
+
+```json
+{
+  "action": "click",
+  "status": "failed",
+  "current_url": "https://example.com/",
+  "title": "Example Domain",
+  "result": null,
+  "screenshot_base64": null,
+  "snapshot": null,
+  "error": "Timeout 30000ms exceeded"
+}
+```
+
+Observacao: erros de acao retornam `status: "failed"` no corpo da resposta. Isso permite ao cliente decidir se tenta novamente, tira screenshot, pega snapshot ou fecha a session.
+
+## Exemplo Completo
+
+```bash
+KEY=$(grep '^VITE_SKYVERN_API_KEY=' /root/skyvern/skyvern-frontend/.env | cut -d= -f2-)
+BASE_URL="https://skyvern.pedroraimundo.com/v1"
+
+CREATE_RESPONSE=$(curl -s -X POST "$BASE_URL/playwright/sessions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://example.com","timeout":5}')
+
+echo "$CREATE_RESPONSE"
+
+SESSION_ID=$(python3 - <<PY
+import json
+data = json.loads('''$CREATE_RESPONSE''')
+print(data["playwright_session_id"])
+PY
+)
+
+curl -s -X POST "$BASE_URL/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"snapshot"}'
+
+curl -s -X POST "$BASE_URL/playwright/sessions/$SESSION_ID/close" \
+  -H "x-api-key: $KEY"
+```
+
+## Notas Operacionais
+
+- Esta API nao substitui workflows do Skyvern. Ela serve para automacao direta do browser.
+- A session usa os mesmos slots locais das browser sessions comuns.
+- Se criar muitas sessions sem fechar, os slots podem acabar.
+- Para profile, sempre feche a session para persistir alteracoes.
+- Para automacao por IA, o fluxo recomendado e alternar `snapshot`, uma acao, `snapshot` novamente, e assim por diante.
+- A API ainda nao expoe um endpoint MCP nativo. O modo atual e REST.
