@@ -3,10 +3,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import uuid
+from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 import structlog
 from fastapi import HTTPException
+from jose import JWTError, jwt
 from playwright.async_api import Page
 
 from skyvern.config import settings
@@ -19,10 +22,13 @@ from skyvern.schemas.playwright_sessions import (
     PlaywrightActionRequest,
     PlaywrightActionResponse,
     PlaywrightSessionResponse,
+    PublicPlaywrightSessionResponse,
 )
 from skyvern.webeye.browser_state import BrowserState
 
 LOG = structlog.get_logger()
+
+PUBLIC_BROWSER_SESSION_VIEW_SCOPE = "browser_session_view"
 
 
 class PlaywrightSessionService:
@@ -85,6 +91,63 @@ class PlaywrightSessionService:
         )
         page = await browser_state.get_working_page() if browser_state else None
         return await self._build_session_response(browser_session, page)
+
+    async def get_public_session(
+        self,
+        *,
+        browser_session_id: str,
+        token: str,
+    ) -> PublicPlaywrightSessionResponse:
+        organization_id = await self.authorize_public_view(
+            browser_session_id=browser_session_id,
+            token=token,
+        )
+        browser_session = await app.DATABASE.get_persistent_browser_session(browser_session_id, organization_id)
+        if not browser_session:
+            raise HTTPException(status_code=404, detail=f"Browser session {browser_session_id} not found")
+
+        browser_state = await app.PERSISTENT_SESSIONS_MANAGER.get_browser_state(
+            browser_session.persistent_browser_session_id,
+            organization_id=organization_id,
+        )
+        page = await browser_state.get_working_page() if browser_state else None
+        current_url, title = await self._page_identity(page)
+        return PublicPlaywrightSessionResponse(
+            browser_session_id=browser_session.persistent_browser_session_id,
+            current_url=current_url,
+            title=title,
+            completed_at=browser_session.completed_at,
+            created_at=browser_session.created_at,
+            modified_at=browser_session.modified_at,
+        )
+
+    async def authorize_public_view(self, *, browser_session_id: str, token: str) -> str:
+        try:
+            payload = jwt.decode(
+                token,
+                settings.SECRET_KEY,
+                algorithms=[settings.SIGNATURE_ALGORITHM],
+            )
+        except JWTError:
+            LOG.warning("Invalid public browser session token", browser_session_id=browser_session_id, exc_info=True)
+            raise HTTPException(status_code=403, detail="Invalid public browser session token")
+
+        if payload.get("scope") != PUBLIC_BROWSER_SESSION_VIEW_SCOPE:
+            raise HTTPException(status_code=403, detail="Invalid public browser session token scope")
+        if payload.get("sub") != browser_session_id:
+            raise HTTPException(status_code=403, detail="Public browser session token does not match session")
+
+        organization_id = payload.get("organization_id")
+        if not organization_id:
+            raise HTTPException(status_code=403, detail="Invalid public browser session token")
+
+        browser_session = await app.DATABASE.get_persistent_browser_session(browser_session_id, organization_id)
+        if not browser_session:
+            raise HTTPException(status_code=404, detail=f"Browser session {browser_session_id} not found")
+        if browser_session.completed_at:
+            raise HTTPException(status_code=410, detail=f"Browser session {browser_session_id} is closed")
+
+        return organization_id
 
     async def close_session(self, *, organization_id: str, playwright_session_id: str) -> dict[str, str]:
         browser_session = await self._get_browser_session_or_404(organization_id, playwright_session_id)
@@ -407,22 +470,53 @@ class PlaywrightSessionService:
         page: Page | None,
     ) -> PlaywrightSessionResponse:
         current_url, title = await self._page_identity(page)
+        app_url = (
+            f"{settings.SKYVERN_APP_URL.rstrip('/')}"
+            f"/browser-session/{browser_session.persistent_browser_session_id}"
+        )
         return PlaywrightSessionResponse(
             playwright_session_id=browser_session.persistent_browser_session_id,
             browser_session_id=browser_session.persistent_browser_session_id,
             organization_id=browser_session.organization_id,
             browser_profile_id=browser_session.browser_profile_id,
             browser_address=browser_session.browser_address,
-            app_url=(
-                f"{settings.SKYVERN_APP_URL.rstrip('/')}"
-                f"/browser-session/{browser_session.persistent_browser_session_id}"
-            ),
+            app_url=app_url,
+            public_app_url=self._build_public_app_url(browser_session),
             current_url=current_url,
             title=title,
             started_at=browser_session.started_at,
             completed_at=browser_session.completed_at,
             created_at=browser_session.created_at,
             modified_at=browser_session.modified_at,
+        )
+
+    def _build_public_app_url(self, browser_session: PersistentBrowserSession) -> str:
+        token = self._create_public_view_token(browser_session)
+        encoded_token = quote(token, safe="")
+        return (
+            f"{settings.SKYVERN_APP_URL.rstrip('/')}"
+            f"/public/browser-session/{browser_session.persistent_browser_session_id}"
+            f"?token={encoded_token}"
+        )
+
+    def _create_public_view_token(self, browser_session: PersistentBrowserSession) -> str:
+        timeout_minutes = browser_session.timeout_minutes or 60
+        starts_at = browser_session.started_at or datetime.utcnow()
+        expires_at = starts_at + timedelta(minutes=timeout_minutes)
+        now = datetime.utcnow()
+        if expires_at <= now:
+            expires_at = now + timedelta(minutes=5)
+
+        payload = {
+            "sub": browser_session.persistent_browser_session_id,
+            "organization_id": browser_session.organization_id,
+            "scope": PUBLIC_BROWSER_SESSION_VIEW_SCOPE,
+            "exp": expires_at,
+        }
+        return jwt.encode(
+            payload,
+            settings.SECRET_KEY,
+            algorithm=settings.SIGNATURE_ALGORITHM,
         )
 
     async def _page_identity(self, page: Page | None) -> tuple[str | None, str | None]:

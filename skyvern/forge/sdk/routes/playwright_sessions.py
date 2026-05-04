@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import Depends, Path
+from fastapi import Depends, Path, Query
 
 from skyvern.exceptions import BrowserProfileNotFound
 from skyvern.forge import app
@@ -12,6 +12,7 @@ from skyvern.schemas.playwright_sessions import (
     PlaywrightActionRequest,
     PlaywrightActionResponse,
     PlaywrightSessionResponse,
+    PublicPlaywrightSessionResponse,
 )
 from skyvern.services.playwright_session_service import playwright_session_service
 
@@ -89,6 +90,23 @@ async def get_playwright_session(
     return await playwright_session_service.get_session(
         organization_id=current_org.organization_id,
         playwright_session_id=playwright_session_id,
+    )
+
+
+@base_router.get(
+    "/public/browser_sessions/{browser_session_id}",
+    response_model=PublicPlaywrightSessionResponse,
+    tags=["Playwright"],
+    summary="Get public browser session viewer metadata",
+    description="Validate a public read-only browser session token and return minimal viewer metadata.",
+)
+async def get_public_browser_session(
+    browser_session_id: str = Path(..., description="Browser session ID."),
+    token: str = Query(..., description="Public read-only browser session token."),
+) -> PublicPlaywrightSessionResponse:
+    return await playwright_session_service.get_public_session(
+        browser_session_id=browser_session_id,
+        token=token,
     )
 
 

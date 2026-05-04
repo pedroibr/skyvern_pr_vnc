@@ -26,9 +26,19 @@ class PlaywrightSessionResponse(BaseModel):
     browser_profile_id: str | None = None
     browser_address: str | None = None
     app_url: str | None = None
+    public_app_url: str | None = None
     current_url: str | None = None
     title: str | None = None
     started_at: datetime | None = None
+    completed_at: datetime | None = None
+    created_at: datetime
+    modified_at: datetime
+
+
+class PublicPlaywrightSessionResponse(BaseModel):
+    browser_session_id: str
+    current_url: str | None = None
+    title: str | None = None
     completed_at: datetime | None = None
     created_at: datetime
     modified_at: datetime

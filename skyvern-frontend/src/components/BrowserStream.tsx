@@ -35,6 +35,7 @@ import {
   environment,
   wssBaseUrl,
   newWssBaseUrl,
+  runsApiBaseUrl,
   getRuntimeApiKey,
 } from "@/util/env";
 import { cn } from "@/util/utils";
@@ -112,6 +113,7 @@ type Props = {
   };
   resizeTrigger?: number;
   isVisible?: boolean;
+  publicToken?: string;
   // --
   onClose?: () => void;
 };
@@ -125,6 +127,7 @@ function BrowserStream({
   workflow = undefined,
   resizeTrigger,
   isVisible = true,
+  publicToken,
   // --
   onClose,
 }: Props) {
@@ -151,8 +154,23 @@ function BrowserStream({
   }
 
   useQuery({
-    queryKey: ["hasBrowserSession", browserSessionId],
+    queryKey: ["hasBrowserSession", browserSessionId, publicToken],
     queryFn: async () => {
+      if (publicToken) {
+        const response = await fetch(
+          `${runsApiBaseUrl}/public/browser_sessions/${browserSessionId}?token=${encodeURIComponent(publicToken)}`,
+        );
+
+        if (!response.ok) {
+          setHasBrowserSession(false);
+          return false;
+        }
+
+        const browserSession = (await response.json()) as BrowserSession | null;
+        setHasBrowserSession(!!browserSession && !browserSession.completed_at);
+        return !!browserSession && !browserSession.completed_at;
+      }
+
       const client = await getClient(credentialGetter, "sans-api-v1");
 
       try {
@@ -218,6 +236,10 @@ function BrowserStream({
 
   const getWebSocketParams = useCallback(async () => {
     const clientIdQueryParam = `client_id=${clientId}`;
+    if (publicToken) {
+      return `token=${encodeURIComponent(publicToken)}&${clientIdQueryParam}`;
+    }
+
     const runtimeApiKey = getRuntimeApiKey();
 
     let credentialQueryParam = runtimeApiKey ? `apikey=${runtimeApiKey}` : "";
@@ -230,7 +252,7 @@ function BrowserStream({
     return credentialQueryParam
       ? `${credentialQueryParam}&${clientIdQueryParam}`
       : clientIdQueryParam;
-  }, [clientId, credentialGetter]);
+  }, [clientId, credentialGetter, publicToken]);
 
   // browser is ready
   useEffect(() => {
@@ -284,7 +306,9 @@ function BrowserStream({
         const wsParams = await getWebSocketParams();
         const vncUrl =
           entity === "browserSession"
-            ? `${newWssBaseUrl}/stream/vnc/browser_session/${runId}?${wsParams}`
+            ? publicToken
+              ? `${newWssBaseUrl}/public/stream/vnc/browser_session/${runId}?${wsParams}`
+              : `${newWssBaseUrl}/stream/vnc/browser_session/${runId}?${wsParams}`
             : entity === "task"
               ? `${wssBaseUrl}/stream/vnc/task/${runId}?${wsParams}`
               : entity === "workflow"
@@ -373,10 +397,15 @@ function BrowserStream({
       runId,
       showStream,
       vncDisconnectedTrigger, // will re-run on disconnects
+      publicToken,
     ],
   );
 
   useEffect(() => {
+    if (publicToken) {
+      return;
+    }
+
     if (!showStream || !canvasContainer || !runId) {
       return;
     }
@@ -455,6 +484,7 @@ function BrowserStream({
     hasBrowserSession,
     runId,
     showStream,
+    publicToken,
   ]);
 
   // effect to send a message when the user is controlling, vs not controlling

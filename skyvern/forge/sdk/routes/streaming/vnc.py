@@ -22,6 +22,7 @@ from skyvern.forge.sdk.routes.streaming.channels.vnc import (
     get_vnc_channel_for_workflow_run,
 )
 from skyvern.forge.sdk.utils.aio import collect
+from skyvern.services.playwright_session_service import playwright_session_service
 
 LOG = structlog.get_logger()
 
@@ -35,6 +36,70 @@ async def browser_session_stream(
     token: str | None = None,
 ) -> None:
     await stream(websocket, apikey=apikey, client_id=client_id, browser_session_id=browser_session_id, token=token)
+
+
+@base_router.websocket("/public/stream/vnc/browser_session/{browser_session_id}")
+async def public_browser_session_stream(
+    websocket: WebSocket,
+    browser_session_id: str,
+    client_id: str | None = None,
+    token: str | None = None,
+) -> None:
+    if not client_id or not token:
+        await websocket.accept()
+        await websocket.close(code=1002)
+        return
+
+    try:
+        await websocket.accept()
+        organization_id = await playwright_session_service.authorize_public_view(
+            browser_session_id=browser_session_id,
+            token=token,
+        )
+    except Exception:
+        LOG.warning("Public browser session stream authentication failed", browser_session_id=browser_session_id)
+        try:
+            await websocket.close(code=1002)
+        except Exception:
+            pass
+        return
+
+    result = await get_vnc_channel_for_browser_session(
+        client_id=client_id,
+        browser_session_id=browser_session_id,
+        organization_id=organization_id,
+        websocket=websocket,
+    )
+    if not result:
+        LOG.debug(
+            "No public vnc context found for the browser session.",
+            browser_session_id=browser_session_id,
+            organization_id=organization_id,
+        )
+        await websocket.close(code=1013)
+        return
+
+    vnc_channel, loops = result
+    try:
+        LOG.info(
+            "Starting public read-only vnc loops.",
+            browser_session_id=browser_session_id,
+            organization_id=organization_id,
+        )
+        await collect(loops)
+    except Exception:
+        LOG.exception(
+            "An exception occurred in the public vnc loop.",
+            browser_session_id=browser_session_id,
+            organization_id=organization_id,
+        )
+    finally:
+        LOG.info(
+            "Closing the public vnc session.",
+            browser_session_id=browser_session_id,
+            organization_id=organization_id,
+        )
+        await vnc_channel.close(reason="public-vnc-closed")
 
 
 @legacy_base_router.websocket("/stream/vnc/task/{task_id}")

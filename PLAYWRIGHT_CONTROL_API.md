@@ -66,6 +66,7 @@ Resposta:
   "browser_profile_id": null,
   "browser_address": "http://localhost:9223",
   "app_url": "https://skyvern.pedroraimundo.com/browser-session/pbs_524724646208124226",
+  "public_app_url": "https://skyvern.pedroraimundo.com/public/browser-session/pbs_524724646208124226?token=...",
   "current_url": "https://example.com/",
   "title": "Example Domain",
   "started_at": "2026-05-04T00:39:44.665842",
@@ -80,6 +81,16 @@ O `playwright_session_id` e o `browser_session_id` sao o mesmo ID (`pbs_...`). U
 Use `app_url` para abrir o stream visual do browser pela interface publica do Skyvern.
 
 Nao use `browser_address` como link publico. Esse campo e o endereco CDP interno do Chrome usado pelo backend, por exemplo `http://localhost:9223`. Expor CDP publicamente nao e recomendado.
+
+Use `public_app_url` para compartilhar um viewer publico read-only. Esse link nao exige login, nao expoe API key e nao permite controlar o navegador. Quem tiver esse link consegue apenas assistir ao stream enquanto a browser session estiver ativa.
+
+Formato do viewer publico:
+
+```text
+https://skyvern.pedroraimundo.com/public/browser-session/{browser_session_id}?token={public_token}
+```
+
+Esse token e assinado pelo backend e expira com a browser session. Se a session for fechada ou expirar, o viewer publico para de funcionar.
 
 ## Criar Session com Profile
 

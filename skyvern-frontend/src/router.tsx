@@ -1,6 +1,7 @@
 import { Navigate, Outlet, createBrowserRouter } from "react-router-dom";
 import { BrowserSession } from "@/routes/browserSessions/BrowserSession";
 import { BrowserSessions } from "@/routes/browserSessions/BrowserSessions";
+import { PublicBrowserSession } from "@/routes/browserSessions/PublicBrowserSession";
 import { BrowserProfiles } from "@/routes/browserProfiles/BrowserProfiles";
 import { PageLayout } from "./components/PageLayout";
 import { DiscoverPage } from "./routes/discover/DiscoverPage";
@@ -35,6 +36,10 @@ const router = createBrowserRouter([
   {
     path: "browser-session/:browserSessionId",
     element: <BrowserSession />,
+  },
+  {
+    path: "public/browser-session/:browserSessionId",
+    element: <PublicBrowserSession />,
   },
   {
     path: "/",
