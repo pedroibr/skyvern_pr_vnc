@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from skyvern.forge.sdk.schemas.persistent_browser_sessions import Extensions
 from skyvern.schemas.docs.doc_strings import PROXY_LOCATION_DOC_STRING, PROXY_URL_DOC_STRING
@@ -44,7 +44,21 @@ class PublicPlaywrightSessionResponse(BaseModel):
     modified_at: datetime
 
 
+class ExtractPaginationConfig(BaseModel):
+    mode: Literal["none", "auto", "scroll", "click"] = "none"
+    max_steps: int | None = Field(default=None, ge=0, le=50)
+    wait_ms: int = Field(default=1500, ge=0, le=30_000)
+    item_selector: str | None = None
+    next_selector: str | None = None
+    dedupe_by: str | None = None
+    stop_when_no_new_items: bool = True
+    scroll_x: float = 0
+    scroll_y: float = 800
+
+
 class PlaywrightActionRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     action: Literal[
         "goto",
         "click",
@@ -59,6 +73,7 @@ class PlaywrightActionRequest(BaseModel):
         "evaluate",
         "screenshot",
         "snapshot",
+        "extract",
     ]
     url: str | None = None
     selector: str | None = None
@@ -66,6 +81,9 @@ class PlaywrightActionRequest(BaseModel):
     key: str | None = None
     expression: str | None = None
     arg: Any | None = None
+    instructions: str | None = None
+    extract_schema: dict[str, Any] | list | str | None = Field(default=None, alias="schema")
+    pagination: ExtractPaginationConfig | None = None
     x: float | None = None
     y: float | None = None
     delta_x: float = 0
