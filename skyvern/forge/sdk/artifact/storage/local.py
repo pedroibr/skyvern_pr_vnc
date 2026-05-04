@@ -22,6 +22,20 @@ from skyvern.forge.sdk.schemas.task_v2 import TaskV2, Thought
 from skyvern.forge.sdk.schemas.workflow_runs import WorkflowRunBlock
 
 LOG = structlog.get_logger()
+
+TRANSIENT_BROWSER_PROFILE_FILENAMES = {
+    "DevToolsActivePort",
+    "LOCK",
+    "SingletonCookie",
+    "SingletonLock",
+    "SingletonSocket",
+}
+
+
+def _should_skip_browser_profile_entry(path: Path) -> bool:
+    return path.name in TRANSIENT_BROWSER_PROFILE_FILENAMES or path.name.endswith(".lock")
+
+
 WINDOWS = os.name == "nt"
 
 
@@ -246,9 +260,12 @@ class LocalStorage(BaseStorage):
             browser_profile_path=str(stored_folder_path),
         )
 
-        for root, _, files in os.walk(source_directory):
+        for root, dirs, files in os.walk(source_directory):
+            dirs[:] = [directory for directory in dirs if not _should_skip_browser_profile_entry(Path(directory))]
             for file in files:
                 source_file_path = Path(root) / file
+                if _should_skip_browser_profile_entry(source_file_path):
+                    continue
                 relative_path = source_file_path.relative_to(source_directory)
                 target_file_path = stored_folder_path / relative_path
                 self._create_directories_if_not_exists(target_file_path)

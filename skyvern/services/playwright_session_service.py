@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -16,9 +18,11 @@ from skyvern.config import settings
 from skyvern.forge import app
 from skyvern.forge.sdk.core import skyvern_context
 from skyvern.forge.sdk.core.skyvern_context import SkyvernContext
+from skyvern.forge.sdk.api.llm.schema_validator import validate_and_fill_extraction_result
 from skyvern.forge.sdk.schemas.persistent_browser_sessions import PersistentBrowserSession
 from skyvern.schemas.playwright_sessions import (
     CreatePlaywrightSessionRequest,
+    ExtractPaginationConfig,
     PlaywrightActionRequest,
     PlaywrightActionResponse,
     PlaywrightSessionResponse,
@@ -429,7 +433,451 @@ class PlaywrightSessionService:
         if request.action == "snapshot":
             return await self._snapshot(page)
 
+        if request.action == "extract":
+            return await self._execute_extract(page, request)
+
         raise ValueError(f"Unsupported action {request.action}")
+
+    async def _execute_extract(self, page: Page, request: PlaywrightActionRequest) -> dict[str, Any]:
+        if not request.instructions:
+            raise ValueError("extract requires instructions")
+
+        pagination = request.pagination or ExtractPaginationConfig(mode="none")
+        resolved_mode, resolved_next_selector = await self._resolve_extract_pagination_mode(page, pagination)
+        max_steps = self._extract_max_steps(pagination, resolved_mode)
+        wait_seconds = pagination.wait_ms / 1000
+
+        contexts: list[dict[str, Any]] = []
+        seen_signatures: set[str] = set()
+        stopped_reason = "completed"
+
+        first_context = await self._collect_extract_context(page, request.selector, pagination.item_selector)
+        contexts.append(first_context)
+        self._add_context_signatures(first_context, seen_signatures, pagination.dedupe_by)
+
+        if resolved_mode == "scroll":
+            stopped_reason = await self._collect_scroll_extract_contexts(
+                page=page,
+                request=request,
+                pagination=pagination,
+                contexts=contexts,
+                seen_signatures=seen_signatures,
+                max_steps=max_steps,
+                wait_seconds=wait_seconds,
+            )
+        elif resolved_mode == "click":
+            stopped_reason = await self._collect_click_extract_contexts(
+                page=page,
+                request=request,
+                pagination=pagination,
+                contexts=contexts,
+                seen_signatures=seen_signatures,
+                max_steps=max_steps,
+                wait_seconds=wait_seconds,
+                next_selector=resolved_next_selector,
+            )
+        elif resolved_mode == "none":
+            stopped_reason = "single_page"
+
+        data = await self._extract_structured_data(
+            instructions=request.instructions,
+            schema=request.extract_schema,
+            contexts=contexts,
+        )
+        item_count = self._count_context_items(contexts)
+
+        return {
+            "data": data,
+            "pagination": {
+                "requested_mode": pagination.mode,
+                "resolved_mode": resolved_mode,
+                "steps_attempted": max(len(contexts) - 1, 0),
+                "pages_collected": len(contexts),
+                "items_seen": item_count,
+                "stopped_reason": stopped_reason,
+            },
+        }
+
+    async def _collect_scroll_extract_contexts(
+        self,
+        *,
+        page: Page,
+        request: PlaywrightActionRequest,
+        pagination: ExtractPaginationConfig,
+        contexts: list[dict[str, Any]],
+        seen_signatures: set[str],
+        max_steps: int,
+        wait_seconds: float,
+    ) -> str:
+        previous_position = await self._scroll_position(page)
+        stopped_reason = "max_steps"
+
+        for _ in range(max_steps):
+            if request.selector:
+                await page.locator(request.selector).evaluate(
+                    "(element, delta) => element.scrollBy(delta.delta_x, delta.delta_y)",
+                    {"delta_x": pagination.scroll_x, "delta_y": pagination.scroll_y},
+                )
+            else:
+                await page.mouse.wheel(pagination.scroll_x, pagination.scroll_y)
+
+            await asyncio.sleep(wait_seconds)
+            context = await self._collect_extract_context(page, request.selector, pagination.item_selector)
+            new_count = self._add_context_signatures(context, seen_signatures, pagination.dedupe_by)
+            contexts.append(context)
+            current_position = await self._scroll_position(page)
+
+            if pagination.stop_when_no_new_items and new_count == 0:
+                stopped_reason = "no_new_items"
+                break
+            if current_position == previous_position:
+                stopped_reason = "end_of_scroll"
+                break
+
+            previous_position = current_position
+
+        return stopped_reason
+
+    async def _collect_click_extract_contexts(
+        self,
+        *,
+        page: Page,
+        request: PlaywrightActionRequest,
+        pagination: ExtractPaginationConfig,
+        contexts: list[dict[str, Any]],
+        seen_signatures: set[str],
+        max_steps: int,
+        wait_seconds: float,
+        next_selector: str | None,
+    ) -> str:
+        if not next_selector:
+            raise ValueError("click pagination requires next_selector or an auto-detected next control")
+
+        stopped_reason = "max_steps"
+        previous_url = page.url
+
+        for _ in range(max_steps):
+            locator = page.locator(next_selector).first
+            if await locator.count() == 0:
+                stopped_reason = "next_not_found"
+                break
+            if not await self._locator_is_clickable(locator):
+                stopped_reason = "next_disabled"
+                break
+
+            await locator.click(timeout=10_000)
+            try:
+                await page.wait_for_load_state("domcontentloaded", timeout=10_000)
+            except Exception:
+                LOG.debug("Click pagination did not reach domcontentloaded before fallback wait", exc_info=True)
+            await asyncio.sleep(wait_seconds)
+
+            context = await self._collect_extract_context(page, request.selector, pagination.item_selector)
+            new_count = self._add_context_signatures(context, seen_signatures, pagination.dedupe_by)
+            contexts.append(context)
+
+            if pagination.stop_when_no_new_items and new_count == 0 and page.url == previous_url:
+                stopped_reason = "no_new_items"
+                break
+
+            previous_url = page.url
+
+        return stopped_reason
+
+    async def _resolve_extract_pagination_mode(
+        self,
+        page: Page,
+        pagination: ExtractPaginationConfig,
+    ) -> tuple[str, str | None]:
+        if pagination.mode != "auto":
+            return pagination.mode, pagination.next_selector
+
+        if pagination.next_selector and await self._selector_is_clickable(page, pagination.next_selector):
+            return "click", pagination.next_selector
+
+        candidate_selector = await self._find_auto_next_selector(page)
+        if candidate_selector:
+            return "click", candidate_selector
+
+        if await self._page_is_scrollable(page):
+            return "scroll", None
+
+        return "none", None
+
+    async def _selector_is_clickable(self, page: Page, selector: str) -> bool:
+        locator = page.locator(selector).first
+        if await locator.count() == 0:
+            return False
+        return await self._locator_is_clickable(locator)
+
+    async def _locator_is_clickable(self, locator: Any) -> bool:
+        try:
+            return await locator.is_visible(timeout=1000) and await locator.is_enabled(timeout=1000)
+        except Exception:
+            return False
+
+    async def _find_auto_next_selector(self, page: Page) -> str | None:
+        return await page.evaluate(
+            """() => {
+                const normalize = (value) => (value || '')
+                    .toString()
+                    .normalize('NFD')
+                    .replace(/[\\u0300-\\u036f]/g, '')
+                    .toLowerCase()
+                    .trim();
+                const keywords = [
+                    'next',
+                    'load more',
+                    'show more',
+                    'view more',
+                    'see more',
+                    'more',
+                    'older',
+                    'continue',
+                    'proximo',
+                    'proxima',
+                    'seguinte',
+                    'carregar mais',
+                    'mostrar mais',
+                    'ver mais',
+                    'mais',
+                    'pagina seguinte',
+                    'continuar'
+                ];
+                const isVisible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return (
+                        style.visibility !== 'hidden'
+                        && style.display !== 'none'
+                        && rect.width > 0
+                        && rect.height > 0
+                    );
+                };
+                const isDisabled = (el) => (
+                    el.disabled
+                    || el.getAttribute('aria-disabled') === 'true'
+                    || el.getAttribute('disabled') !== null
+                );
+                const cssPath = (el) => {
+                    if (el.id) return `#${CSS.escape(el.id)}`;
+                    const parts = [];
+                    let current = el;
+                    while (current && current.nodeType === Node.ELEMENT_NODE && current !== document.body) {
+                        let part = current.tagName.toLowerCase();
+                        const parent = current.parentElement;
+                        if (!parent) break;
+                        const siblings = Array.from(parent.children).filter((child) => child.tagName === current.tagName);
+                        if (siblings.length > 1) {
+                            part += `:nth-of-type(${siblings.indexOf(current) + 1})`;
+                        }
+                        parts.unshift(part);
+                        current = parent;
+                    }
+                    return parts.length ? parts.join(' > ') : null;
+                };
+                const controls = Array.from(document.querySelectorAll([
+                    'a',
+                    'button',
+                    '[role="button"]',
+                    'input[type="button"]',
+                    'input[type="submit"]'
+                ].join(',')));
+                const scored = controls
+                    .filter((el) => isVisible(el) && !isDisabled(el))
+                    .map((el) => {
+                        const rawText = [
+                            el.innerText,
+                            el.value,
+                            el.getAttribute('aria-label'),
+                            el.getAttribute('title'),
+                            el.getAttribute('rel')
+                        ].filter(Boolean).join(' ');
+                        const text = normalize(rawText);
+                        let score = 0;
+                        if (normalize(el.getAttribute('rel')) === 'next') score += 100;
+                        for (const keyword of keywords) {
+                            if (text === keyword) score += 80;
+                            else if (text.includes(keyword)) score += 50;
+                        }
+                        if (el.tagName.toLowerCase() === 'button') score += 5;
+                        if (el.tagName.toLowerCase() === 'a' && el.href) score += 5;
+                        return { selector: cssPath(el), score };
+                    })
+                    .filter((candidate) => candidate.selector && candidate.score >= 50)
+                    .sort((a, b) => b.score - a.score);
+                return scored[0]?.selector || null;
+            }"""
+        )
+
+    async def _page_is_scrollable(self, page: Page) -> bool:
+        return await page.evaluate(
+            """() => {
+                const root = document.scrollingElement || document.documentElement;
+                return root.scrollHeight > window.innerHeight + 50;
+            }"""
+        )
+
+    async def _scroll_position(self, page: Page) -> dict[str, int]:
+        return await page.evaluate(
+            """() => {
+                const root = document.scrollingElement || document.documentElement;
+                return {
+                    x: Math.round(root.scrollLeft),
+                    y: Math.round(root.scrollTop),
+                    height: Math.round(root.scrollHeight),
+                    viewport_height: Math.round(window.innerHeight)
+                };
+            }"""
+        )
+
+    async def _collect_extract_context(
+        self,
+        page: Page,
+        selector: str | None,
+        item_selector: str | None,
+    ) -> dict[str, Any]:
+        return await page.evaluate(
+            """({ selector, itemSelector }) => {
+                const visible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return (
+                        style.visibility !== 'hidden'
+                        && style.display !== 'none'
+                        && rect.width > 0
+                        && rect.height > 0
+                    );
+                };
+                const textOf = (el, limit = 2000) => (
+                    (el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, limit)
+                );
+                const attr = (el, name) => el.getAttribute(name) || undefined;
+                const summarizeElement = (el, limit = 4000) => {
+                    const links = Array.from(el.querySelectorAll('a[href]')).slice(0, 20).map((link) => ({
+                        text: textOf(link, 300),
+                        href: link.href
+                    }));
+                    const images = Array.from(el.querySelectorAll('img')).slice(0, 20).map((img) => ({
+                        alt: attr(img, 'alt'),
+                        src: img.currentSrc || img.src
+                    }));
+                    return {
+                        tag: el.tagName.toLowerCase(),
+                        text: textOf(el, limit),
+                        href: el.href || undefined,
+                        aria_label: attr(el, 'aria-label'),
+                        title: attr(el, 'title'),
+                        links,
+                        images,
+                        html: el.outerHTML.slice(0, limit)
+                    };
+                };
+                const rootCandidates = selector ? Array.from(document.querySelectorAll(selector)) : [document.body];
+                const roots = rootCandidates.filter(Boolean).filter(visible);
+                const root = roots[0] || document.body;
+                const effectiveItemSelector = itemSelector || selector;
+                const items = effectiveItemSelector
+                    ? Array.from(document.querySelectorAll(effectiveItemSelector))
+                        .filter(visible)
+                        .slice(0, 200)
+                        .map((el) => summarizeElement(el, 3000))
+                    : [];
+                const interactive = Array.from(root.querySelectorAll([
+                    'a[href]',
+                    'button',
+                    'input',
+                    'textarea',
+                    'select',
+                    '[role="button"]'
+                ].join(',')))
+                    .filter(visible)
+                    .slice(0, 100)
+                    .map((el) => summarizeElement(el, 1000));
+                return {
+                    url: window.location.href,
+                    title: document.title,
+                    text: textOf(root, 20000),
+                    links: Array.from(root.querySelectorAll('a[href]')).slice(0, 200).map((link) => ({
+                        text: textOf(link, 300),
+                        href: link.href
+                    })),
+                    images: Array.from(root.querySelectorAll('img')).slice(0, 200).map((img) => ({
+                        alt: attr(img, 'alt'),
+                        src: img.currentSrc || img.src
+                    })),
+                    interactive,
+                    items
+                };
+            }""",
+            {"selector": selector, "itemSelector": item_selector},
+        )
+
+    async def _extract_structured_data(
+        self,
+        *,
+        instructions: str,
+        schema: dict[str, Any] | list | str | None,
+        contexts: list[dict[str, Any]],
+    ) -> Any:
+        prompt = (
+            "You are extracting structured data from browser page contexts collected with Playwright.\\n"
+            "Return only valid JSON. Do not include markdown or explanatory text.\\n\\n"
+            f"Extraction instructions:\\n{instructions}\\n\\n"
+            f"Output JSON schema, if provided:\\n{json.dumps(schema, ensure_ascii=False, indent=2)}\\n\\n"
+            "Collected page contexts, in navigation/scroll/click order:\\n"
+            f"{json.dumps(contexts, ensure_ascii=False, indent=2)[:120000]}"
+        )
+        result = await app.EXTRACTION_LLM_API_HANDLER(
+            prompt=prompt,
+            prompt_name="playwright-extract",
+        )
+        if schema:
+            result = validate_and_fill_extraction_result(extraction_result=result, schema=schema)
+        return result
+
+    def _extract_max_steps(self, pagination: ExtractPaginationConfig, resolved_mode: str) -> int:
+        if pagination.max_steps is not None:
+            return pagination.max_steps
+        if resolved_mode == "none":
+            return 0
+        return 5
+
+    def _add_context_signatures(
+        self,
+        context: dict[str, Any],
+        seen_signatures: set[str],
+        dedupe_by: str | None,
+    ) -> int:
+        candidates = context.get("items") or context.get("links") or []
+        if not candidates:
+            candidates = [{"text": context.get("text", ""), "url": context.get("url", "")}]
+
+        new_count = 0
+        for item in candidates:
+            signature = self._context_item_signature(item, dedupe_by)
+            if signature in seen_signatures:
+                continue
+            seen_signatures.add(signature)
+            new_count += 1
+        return new_count
+
+    def _context_item_signature(self, item: dict[str, Any], dedupe_by: str | None) -> str:
+        value: Any = item.get(dedupe_by) if dedupe_by else None
+        if not value:
+            links = item.get("links") or []
+            images = item.get("images") or []
+            value = {
+                "text": item.get("text"),
+                "href": item.get("href") or item.get("url"),
+                "links": [link.get("href") for link in links[:5] if isinstance(link, dict)],
+                "images": [image.get("src") for image in images[:5] if isinstance(image, dict)],
+            }
+        raw = json.dumps(value, ensure_ascii=False, sort_keys=True)
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def _count_context_items(self, contexts: list[dict[str, Any]]) -> int:
+        return sum(len(context.get("items") or []) for context in contexts)
 
     async def _snapshot(self, page: Page) -> dict[str, Any]:
         data = await page.evaluate(

@@ -359,6 +359,179 @@ Tambem pode ser chamado via `/actions`:
 }
 ```
 
+## Extract JSON Estruturado
+
+Use `action: "extract"` para extrair dados da pagina atual em JSON. A extracao usa o browser ja aberto, entao funciona com profile logado, cookies, proxy e conteudo carregado por interacao.
+
+### Extract sem paginacao
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "extract",
+    "instructions": "Extraia o titulo e os links principais da pagina",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "pagination": {
+      "mode": "none"
+    },
+    "timeout_ms": 120000
+  }'
+```
+
+### Extract com modo auto
+
+O modo `auto` tenta escolher deterministicamente entre `click`, `scroll` e `none`. Ele procura controles em ingles e portugues como `Next`, `Load more`, `Show more`, `Proximo`, `Seguinte`, `Ver mais`, `Carregar mais` e tambem `rel="next"`. Se nao encontrar controle de proxima pagina, mas a pagina for rolavel, usa `scroll`.
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "extract",
+    "instructions": "Extraia os posts carregados do perfil",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "posts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "caption": { "type": "string" },
+              "post_url": { "type": "string" },
+              "image_url": { "type": "string" },
+              "published_at": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "selector": "article",
+    "pagination": {
+      "mode": "auto",
+      "max_steps": 5,
+      "wait_ms": 1500,
+      "item_selector": "article",
+      "dedupe_by": "post_url",
+      "stop_when_no_new_items": true
+    },
+    "timeout_ms": 180000
+  }'
+```
+
+### Extract com scroll
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "extract",
+    "instructions": "Extraia produtos listados na pagina",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "products": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "price": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "pagination": {
+      "mode": "scroll",
+      "max_steps": 8,
+      "wait_ms": 1500,
+      "item_selector": ".product-card",
+      "stop_when_no_new_items": true
+    },
+    "timeout_ms": 180000
+  }'
+```
+
+### Extract com click pagination
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "extract",
+    "instructions": "Extraia produtos de todas as paginas visitadas",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "products": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "price": { "type": "string" },
+              "url": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "pagination": {
+      "mode": "click",
+      "next_selector": "a[aria-label=\"Next\"]",
+      "max_steps": 5,
+      "wait_ms": 2000,
+      "item_selector": ".product-card",
+      "stop_when_no_new_items": true
+    },
+    "timeout_ms": 180000
+  }'
+```
+
+Resposta de extract:
+
+```json
+{
+  "action": "extract",
+  "status": "success",
+  "current_url": "https://example.com/",
+  "title": "Example Domain",
+  "result": {
+    "data": {},
+    "pagination": {
+      "requested_mode": "auto",
+      "resolved_mode": "scroll",
+      "steps_attempted": 5,
+      "pages_collected": 6,
+      "items_seen": 42,
+      "stopped_reason": "no_new_items"
+    }
+  },
+  "error": null
+}
+```
+
 ## Consultar Session
 
 Endpoint:
@@ -437,7 +610,23 @@ Campos:
   "click_count": 1,
   "timeout_ms": 30000,
   "wait_seconds": 1,
-  "full_page": true
+  "full_page": true,
+  "instructions": "Extraia produtos da pagina",
+  "schema": {
+    "type": "object",
+    "properties": {}
+  },
+  "pagination": {
+    "mode": "auto",
+    "max_steps": 5,
+    "wait_ms": 1500,
+    "item_selector": ".card",
+    "next_selector": "a[aria-label=\"Next\"]",
+    "dedupe_by": "url",
+    "stop_when_no_new_items": true,
+    "scroll_x": 0,
+    "scroll_y": 800
+  }
 }
 ```
 
@@ -456,6 +645,7 @@ Acoes suportadas:
 - `evaluate`
 - `screenshot`
 - `snapshot`
+- `extract`
 
 ## Resposta de Action
 
