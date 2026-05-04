@@ -580,7 +580,7 @@ class WorkflowRunRequest(BaseModel):
             raise ValueError("Cannot specify both browser_session_id and browser_profile_id")
         if values.op_api_key and not values.op_model and not settings.OPENROUTER_MODEL:
             raise ValueError("op_model is required when no default OpenRouter model is configured")
-        if values.op_model and not values.op_api_key and not settings.OPENROUTER_API_KEY:
+        if values.op_model and not values.op_api_key and not settings.OPENROUTER_API_KEY and not values.browser_profile_id:
             raise ValueError("op_api_key is required when no default OpenRouter API key is configured")
         return values
 

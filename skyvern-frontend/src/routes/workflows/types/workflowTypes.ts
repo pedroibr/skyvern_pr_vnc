@@ -573,6 +573,7 @@ export type WorkflowApiResponse = {
   extra_http_headers: Record<string, string> | null;
   persist_browser_session: boolean;
   model: WorkflowModel | null;
+  openrouter_model: string | null;
   totp_verification_url: string | null;
   totp_identifier: string | null;
   max_screenshot_scrolls: number | null;
@@ -594,6 +595,7 @@ export type WorkflowSettings = {
   webhookCallbackUrl: string | null;
   persistBrowserSession: boolean;
   model: WorkflowModel | null;
+  openRouterModel?: string | null;
   maxScreenshotScrolls: number | null;
   extraHttpHeaders: string | null;
   runWith: string | null; // 'agent' or 'code'

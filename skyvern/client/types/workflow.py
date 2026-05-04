@@ -28,6 +28,7 @@ class Workflow(UniversalBaseModel):
     totp_identifier: typing.Optional[str] = None
     persist_browser_session: typing.Optional[bool] = None
     model: typing.Optional[typing.Dict[str, typing.Optional[typing.Any]]] = None
+    openrouter_model: typing.Optional[str] = None
     status: typing.Optional[WorkflowStatus] = None
     max_screenshot_scrolls: typing.Optional[int] = None
     extra_http_headers: typing.Optional[typing.Dict[str, typing.Optional[str]]] = None

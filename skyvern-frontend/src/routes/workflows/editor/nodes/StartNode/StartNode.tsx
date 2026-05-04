@@ -48,6 +48,7 @@ interface StartSettings {
   proxyLocation: ProxyLocation;
   persistBrowserSession: boolean;
   model: WorkflowModel | null;
+  openRouterModel: string | null;
   maxScreenshotScrollingTimes: number | null;
   extraHttpHeaders: string | Record<string, unknown> | null;
 }
@@ -79,6 +80,7 @@ function StartNode({ id, data, parentId }: NodeProps<StartNode>) {
         ? data.persistBrowserSession
         : false,
       model: data.withWorkflowSettings ? data.model : null,
+      openRouterModel: data.withWorkflowSettings ? data.openRouterModel : null,
       maxScreenshotScrollingTimes: data.withWorkflowSettings
         ? data.maxScreenshotScrolls
         : null,
@@ -171,6 +173,20 @@ function StartNode({ id, data, parentId }: NodeProps<StartNode>) {
                           value={data.model}
                           onChange={(value) => {
                             update({ model: value });
+                          }}
+                        />
+                      </div>
+                      <div className="space-y-2 text-left">
+                        <div className="flex gap-2">
+                          <Label>Default OpenRouter Model</Label>
+                          <HelpTooltip content="Used when this workflow runs with OpenRouter and no op_model is provided by API." />
+                        </div>
+                        <Input
+                          className="w-full"
+                          value={data.openRouterModel ?? ""}
+                          placeholder="google/gemini-2.5-flash"
+                          onChange={(event) => {
+                            update({ openRouterModel: event.target.value });
                           }}
                         />
                       </div>

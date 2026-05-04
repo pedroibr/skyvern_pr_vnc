@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from skyvern.schemas.docs.doc_strings import PROXY_URL_DOC_STRING
 from skyvern.schemas.runs import _is_valid_proxy_url
@@ -14,9 +14,15 @@ class BrowserProfile(BaseModel):
     name: str
     description: str | None = None
     proxy_url: str | None = None
+    openrouter_api_key: str | None = Field(default=None, exclude=True)
     created_at: datetime
     modified_at: datetime
     deleted_at: datetime | None = None
+
+    @computed_field
+    @property
+    def has_openrouter_api_key(self) -> bool:
+        return bool(self.openrouter_api_key)
 
 
 class CreateBrowserProfileRequest(BaseModel):
@@ -25,6 +31,10 @@ class CreateBrowserProfileRequest(BaseModel):
     proxy_url: str | None = Field(
         default=None,
         description=PROXY_URL_DOC_STRING,
+    )
+    openrouter_api_key: str | None = Field(
+        default=None,
+        description="Optional default OpenRouter API key for runs that use this profile.",
     )
     browser_session_id: str | None = Field(
         default=None, description="Persistent browser session to convert into a profile"
@@ -48,6 +58,13 @@ class CreateBrowserProfileRequest(BaseModel):
             raise ValueError("proxy_url must be a valid proxy URL (http/https/socks5)")
         return proxy_url
 
+    @field_validator("openrouter_api_key")
+    @classmethod
+    def normalize_openrouter_api_key(cls, openrouter_api_key: str | None) -> str | None:
+        if not openrouter_api_key:
+            return None
+        return openrouter_api_key.strip() or None
+
 
 class UpdateBrowserProfileRequest(BaseModel):
     name: str = Field(..., description="Name for the browser profile")
@@ -55,6 +72,14 @@ class UpdateBrowserProfileRequest(BaseModel):
     proxy_url: str | None = Field(
         default=None,
         description=PROXY_URL_DOC_STRING,
+    )
+    openrouter_api_key: str | None = Field(
+        default=None,
+        description="Optional replacement default OpenRouter API key for runs that use this profile.",
+    )
+    clear_openrouter_api_key: bool = Field(
+        default=False,
+        description="Clear the stored default OpenRouter API key for this profile.",
     )
 
     @field_validator("proxy_url")
@@ -65,3 +90,10 @@ class UpdateBrowserProfileRequest(BaseModel):
         if not _is_valid_proxy_url(proxy_url):
             raise ValueError("proxy_url must be a valid proxy URL (http/https/socks5)")
         return proxy_url
+
+    @field_validator("openrouter_api_key")
+    @classmethod
+    def normalize_openrouter_api_key(cls, openrouter_api_key: str | None) -> str | None:
+        if not openrouter_api_key:
+            return None
+        return openrouter_api_key.strip() or None

@@ -96,6 +96,7 @@ async def create_browser_profile(
             name=request.name,
             description=request.description,
             proxy_url=request.proxy_url,
+            openrouter_api_key=request.openrouter_api_key,
             browser_session_id=browser_session_id,
         )
 
@@ -106,6 +107,7 @@ async def create_browser_profile(
         name=request.name,
         description=request.description,
         proxy_url=request.proxy_url,
+        openrouter_api_key=request.openrouter_api_key,
         workflow_run_id=workflow_run_id,
     )
 
@@ -293,7 +295,7 @@ async def delete_browser_profile(
     response_model=BrowserProfile,
     tags=["Browser Profiles"],
     summary="Update browser profile",
-    description="Update a browser profile name, description, or default proxy URL.",
+    description="Update a browser profile name, description, default proxy URL, or default OpenRouter API key.",
     responses={
         200: {"description": "Successfully updated browser profile"},
         404: {"description": "Browser profile not found"},
@@ -328,6 +330,8 @@ async def update_browser_profile(
             name=request.name,
             description=request.description,
             proxy_url=request.proxy_url,
+            openrouter_api_key=request.openrouter_api_key,
+            clear_openrouter_api_key=request.clear_openrouter_api_key,
         )
     except IntegrityError as exc:
         _handle_duplicate_profile_name(organization_id=organization_id, name=request.name, exc=exc)
@@ -380,6 +384,7 @@ async def _create_profile_from_session(
     name: str,
     description: str | None,
     proxy_url: str | None,
+    openrouter_api_key: str | None,
     browser_session_id: str,
 ) -> BrowserProfile:
     browser_session = await app.DATABASE.get_persistent_browser_session(browser_session_id, organization_id)
@@ -415,6 +420,7 @@ async def _create_profile_from_session(
             name=name,
             description=description,
             proxy_url=proxy_url or browser_session.proxy_url,
+            openrouter_api_key=openrouter_api_key,
         )
     except IntegrityError as exc:
         _handle_duplicate_profile_name(organization_id=organization_id, name=name, exc=exc)
@@ -451,6 +457,7 @@ async def _create_profile_from_workflow_run(
     name: str,
     description: str | None,
     proxy_url: str | None,
+    openrouter_api_key: str | None,
     workflow_run_id: str,
 ) -> BrowserProfile:
     workflow_run = await app.DATABASE.get_workflow_run(workflow_run_id, organization_id=organization_id)
@@ -520,6 +527,7 @@ async def _create_profile_from_workflow_run(
             name=name,
             description=description,
             proxy_url=proxy_url or workflow_run.proxy_url,
+            openrouter_api_key=openrouter_api_key,
         )
     except IntegrityError as exc:
         _handle_duplicate_profile_name(organization_id=organization_id, name=name, exc=exc)

@@ -20,6 +20,7 @@ class WorkflowCreateYamlRequest(UniversalBaseModel):
     totp_identifier: typing.Optional[str] = None
     persist_browser_session: typing.Optional[bool] = None
     model: typing.Optional[typing.Dict[str, typing.Optional[typing.Any]]] = None
+    openrouter_model: typing.Optional[str] = None
     workflow_definition: WorkflowDefinitionYaml
     is_saved_task: typing.Optional[bool] = None
     max_screenshot_scrolls: typing.Optional[int] = None

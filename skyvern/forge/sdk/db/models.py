@@ -273,6 +273,7 @@ class WorkflowModel(Base):
     totp_identifier = Column(String)
     persist_browser_session = Column(Boolean, default=False, nullable=False)
     model = Column(JSON, nullable=True)
+    openrouter_model = Column(String, nullable=True)
     status = Column(String, nullable=False, default="published")
     generate_script = Column(Boolean, default=False, nullable=False)
     run_with = Column(String, nullable=True)  # 'agent' or 'code'
@@ -877,6 +878,7 @@ class BrowserProfileModel(Base):
     name = Column(String, nullable=False)
     description = Column(String, nullable=True)
     proxy_url = Column(String, nullable=True)
+    openrouter_api_key = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     modified_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
     deleted_at = Column(DateTime, nullable=True)

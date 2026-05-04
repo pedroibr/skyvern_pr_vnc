@@ -51,6 +51,8 @@ type ProfileFormState = {
   description: string;
   browserSessionId: string;
   proxyUrl: string;
+  openrouterApiKey: string;
+  clearOpenrouterApiKey: boolean;
 };
 
 type OpenSessionFormState = {
@@ -66,6 +68,8 @@ const defaultCreateFormState: ProfileFormState = {
   description: "",
   browserSessionId: "",
   proxyUrl: "",
+  openrouterApiKey: "",
+  clearOpenrouterApiKey: false,
 };
 
 const defaultOpenSessionFormState: OpenSessionFormState = {
@@ -149,6 +153,8 @@ function BrowserProfiles() {
       description: profile.description ?? "",
       browserSessionId: "",
       proxyUrl: profile.proxy_url ?? "",
+      openrouterApiKey: "",
+      clearOpenrouterApiKey: false,
     });
     setDrawerMode("edit");
   }
@@ -180,7 +186,8 @@ function BrowserProfiles() {
         </div>
         <p className="max-w-3xl text-slate-300">
           Save reusable browser profiles from Browser Sessions, manage their
-          default proxy, and open fresh Browser Sessions from those profiles.
+          default proxy and OpenRouter API key, and open fresh Browser Sessions
+          from those profiles.
         </p>
       </div>
 
@@ -212,6 +219,9 @@ function BrowserProfiles() {
                 <TableHead className="w-1/6 text-slate-400">
                   Default Proxy
                 </TableHead>
+                <TableHead className="w-1/6 text-slate-400">
+                  OpenRouter Key
+                </TableHead>
                 <TableHead className="w-1/5 text-slate-400">Created</TableHead>
                 <TableHead className="w-1/5 text-slate-400">ID</TableHead>
                 <TableHead className="w-16 text-right text-slate-400">
@@ -222,11 +232,11 @@ function BrowserProfiles() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6}>Loading...</TableCell>
+                  <TableCell colSpan={7}>Loading...</TableCell>
                 </TableRow>
               ) : profiles.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6}>No browser profiles found</TableCell>
+                  <TableCell colSpan={7}>No browser profiles found</TableCell>
                 </TableRow>
               ) : (
                 profiles.map((profile) => {
@@ -244,6 +254,17 @@ function BrowserProfiles() {
                       <TableCell>
                         {hasDefaultProxy ? (
                           <Badge className="bg-green-900 text-green-50 hover:bg-green-900/80">
+                            Configured
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-gray-800 text-orange-50 hover:bg-gray-900">
+                            None
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {profile.has_openrouter_api_key ? (
+                          <Badge className="bg-sky-900 text-sky-50 hover:bg-sky-900/80">
                             Configured
                           </Badge>
                         ) : (
@@ -411,6 +432,23 @@ function BrowserProfiles() {
                         }}
                       />
                     </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Label>Default OpenRouter API Key</Label>
+                        <HelpTooltip content="Optional default OpenRouter API key for workflows or block runs that use this profile. Request-level op_api_key still overrides this value." />
+                      </div>
+                      <Input
+                        type="password"
+                        value={createForm.openrouterApiKey}
+                        placeholder="sk-or-v1-..."
+                        onChange={(event) => {
+                          setCreateForm({
+                            ...createForm,
+                            openrouterApiKey: event.target.value,
+                          });
+                        }}
+                      />
+                    </div>
                     <Button
                       disabled={
                         createBrowserProfileMutation.isPending ||
@@ -426,6 +464,9 @@ function BrowserProfiles() {
                           ),
                           browserSessionId: createForm.browserSessionId.trim(),
                           proxyUrl: normalizeOptionalString(createForm.proxyUrl),
+                          openrouterApiKey: normalizeOptionalString(
+                            createForm.openrouterApiKey,
+                          ),
                         });
                       }}
                     >
@@ -440,7 +481,8 @@ function BrowserProfiles() {
                 </>
               ) : drawerMode === "edit" ? (
                 <>
-                  Update this browser profile and its default proxy.
+                  Update this browser profile, default proxy, and default
+                  OpenRouter API key.
                   <div className="mt-8 flex flex-col gap-4">
                     <div className="space-y-2">
                       <Label>Name</Label>
@@ -484,6 +526,54 @@ function BrowserProfiles() {
                         }}
                       />
                     </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Label>Default OpenRouter API Key</Label>
+                        <HelpTooltip content="Optional default OpenRouter API key for workflows or block runs that use this profile. Leave blank to keep the existing stored key." />
+                      </div>
+                      {editingProfile?.has_openrouter_api_key ? (
+                        <div className="text-sm text-slate-300">
+                          Existing key:{" "}
+                          <Badge className="bg-sky-900 text-sky-50 hover:bg-sky-900/80">
+                            Configured
+                          </Badge>
+                        </div>
+                      ) : null}
+                      <Input
+                        type="password"
+                        value={editForm.openrouterApiKey}
+                        placeholder={
+                          editingProfile?.has_openrouter_api_key
+                            ? "Leave blank to keep existing key"
+                            : "sk-or-v1-..."
+                        }
+                        disabled={editForm.clearOpenrouterApiKey}
+                        onChange={(event) => {
+                          setEditForm({
+                            ...editForm,
+                            openrouterApiKey: event.target.value,
+                          });
+                        }}
+                      />
+                      {editingProfile?.has_openrouter_api_key ? (
+                        <label className="flex items-center gap-2 text-sm text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={editForm.clearOpenrouterApiKey}
+                            onChange={(event) => {
+                              setEditForm({
+                                ...editForm,
+                                clearOpenrouterApiKey: event.target.checked,
+                                openrouterApiKey: event.target.checked
+                                  ? ""
+                                  : editForm.openrouterApiKey,
+                              });
+                            }}
+                          />
+                          Clear stored OpenRouter API key
+                        </label>
+                      ) : null}
+                    </div>
                     <Button
                       disabled={
                         updateBrowserProfileMutation.isPending ||
@@ -502,6 +592,11 @@ function BrowserProfiles() {
                             editForm.description,
                           ),
                           proxyUrl: normalizeOptionalString(editForm.proxyUrl),
+                          openrouterApiKey: normalizeOptionalString(
+                            editForm.openrouterApiKey,
+                          ),
+                          clearOpenrouterApiKey:
+                            editForm.clearOpenrouterApiKey,
                         });
                       }}
                     >

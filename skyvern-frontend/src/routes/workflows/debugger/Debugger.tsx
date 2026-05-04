@@ -67,6 +67,7 @@ function Debugger() {
     proxyLocation: workflow.proxy_location,
     webhookCallbackUrl: workflow.webhook_callback_url,
     model: workflow.model,
+    openRouterModel: workflow.openrouter_model,
     maxScreenshotScrolls: workflow.max_screenshot_scrolls,
     extraHttpHeaders: workflow.extra_http_headers
       ? JSON.stringify(workflow.extra_http_headers)

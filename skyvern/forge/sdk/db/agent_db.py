@@ -1501,6 +1501,7 @@ class AgentDB(BaseAlchemyDB):
         totp_identifier: str | None = None,
         persist_browser_session: bool = False,
         model: dict[str, Any] | None = None,
+        openrouter_model: str | None = None,
         workflow_permanent_id: str | None = None,
         version: int | None = None,
         is_saved_task: bool = False,
@@ -1526,6 +1527,7 @@ class AgentDB(BaseAlchemyDB):
                 extra_http_headers=extra_http_headers,
                 persist_browser_session=persist_browser_session,
                 model=model,
+                openrouter_model=openrouter_model,
                 is_saved_task=is_saved_task,
                 status=status,
                 run_with=run_with,
@@ -4344,6 +4346,7 @@ class AgentDB(BaseAlchemyDB):
         name: str,
         description: str | None = None,
         proxy_url: str | None = None,
+        openrouter_api_key: str | None = None,
     ) -> BrowserProfile:
         try:
             async with self.Session() as session:
@@ -4352,6 +4355,7 @@ class AgentDB(BaseAlchemyDB):
                     name=name,
                     description=description,
                     proxy_url=proxy_url,
+                    openrouter_api_key=openrouter_api_key,
                 )
                 session.add(browser_profile)
                 await session.commit()
@@ -4431,6 +4435,8 @@ class AgentDB(BaseAlchemyDB):
         name: str,
         description: str | None = None,
         proxy_url: str | None = None,
+        openrouter_api_key: str | None = None,
+        clear_openrouter_api_key: bool = False,
     ) -> BrowserProfile:
         try:
             async with self.Session() as session:
@@ -4446,6 +4452,10 @@ class AgentDB(BaseAlchemyDB):
                 browser_profile.name = name
                 browser_profile.description = description
                 browser_profile.proxy_url = proxy_url
+                if clear_openrouter_api_key:
+                    browser_profile.openrouter_api_key = None
+                elif openrouter_api_key:
+                    browser_profile.openrouter_api_key = openrouter_api_key
                 await session.commit()
                 await session.refresh(browser_profile)
                 return BrowserProfile.model_validate(browser_profile)

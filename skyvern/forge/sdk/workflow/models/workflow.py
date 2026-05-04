@@ -33,6 +33,18 @@ class WorkflowRequestBody(BaseModel):
     run_with: str | None = None
     ai_fallback: bool | None = None
 
+    @field_validator("op_model")
+    @classmethod
+    def normalize_op_model(cls, op_model: str | None) -> str | None:
+        if not op_model:
+            return op_model
+        op_model = op_model.strip()
+        if not op_model:
+            return None
+        if op_model.startswith("openrouter/"):
+            return op_model.split("openrouter/", 1)[1]
+        return op_model
+
     @field_validator("webhook_callback_url", "totp_verification_url")
     @classmethod
     def validate_urls(cls, url: str | None) -> str | None:
@@ -87,6 +99,7 @@ class Workflow(BaseModel):
     totp_identifier: str | None = None
     persist_browser_session: bool = False
     model: dict[str, Any] | None = None
+    openrouter_model: str | None = None
     status: WorkflowStatus = WorkflowStatus.published
     max_screenshot_scrolls: int | None = None
     extra_http_headers: dict[str, str] | None = None

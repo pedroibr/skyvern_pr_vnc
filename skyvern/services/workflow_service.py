@@ -14,6 +14,67 @@ from skyvern.schemas.runs import RunStatus, RunType, WorkflowRunRequest, Workflo
 LOG = structlog.get_logger(__name__)
 
 
+async def resolve_profile_openrouter_api_key(
+    *,
+    organization_id: str,
+    browser_profile_id: str | None,
+    op_api_key: str | None,
+) -> str | None:
+    if op_api_key or not browser_profile_id:
+        return op_api_key
+
+    profile = await app.DATABASE.get_browser_profile(
+        profile_id=browser_profile_id,
+        organization_id=organization_id,
+    )
+    if not profile or not profile.openrouter_api_key:
+        return op_api_key
+
+    LOG.info(
+        "Using profile default OpenRouter API key",
+        organization_id=organization_id,
+        browser_profile_id=browser_profile_id,
+    )
+    return profile.openrouter_api_key
+
+
+def normalize_openrouter_model(op_model: str | None) -> str | None:
+    if not op_model:
+        return op_model
+    op_model = op_model.strip()
+    if not op_model:
+        return None
+    if op_model.startswith("openrouter/"):
+        return op_model.split("openrouter/", 1)[1]
+    return op_model
+
+
+async def resolve_workflow_openrouter_model(
+    *,
+    organization_id: str,
+    workflow_id: str,
+    op_model: str | None,
+) -> str | None:
+    op_model = normalize_openrouter_model(op_model)
+    if op_model:
+        return op_model
+
+    workflow = await app.WORKFLOW_SERVICE.get_workflow(
+        workflow_id=workflow_id,
+        organization_id=organization_id,
+    )
+    if not workflow.openrouter_model:
+        return op_model
+
+    LOG.info(
+        "Using workflow default OpenRouter model",
+        organization_id=organization_id,
+        workflow_id=workflow_id,
+        openrouter_model=workflow.openrouter_model,
+    )
+    return normalize_openrouter_model(workflow.openrouter_model)
+
+
 async def prepare_workflow(
     workflow_id: str,
     organization: Organization,
@@ -86,6 +147,16 @@ async def run_workflow(
         max_steps=max_steps,
         request_id=request_id,
     )
+    op_api_key = await resolve_profile_openrouter_api_key(
+        organization_id=organization.organization_id,
+        browser_profile_id=workflow_request.browser_profile_id,
+        op_api_key=workflow_request.op_api_key,
+    )
+    op_model = await resolve_workflow_openrouter_model(
+        organization_id=organization.organization_id,
+        workflow_id=workflow_run.workflow_id,
+        op_model=workflow_request.op_model,
+    )
 
     await AsyncExecutorFactory.get_executor().execute_workflow(
         request=request,
@@ -99,8 +170,8 @@ async def run_workflow(
         api_key=api_key,
         block_labels=block_labels,
         block_outputs=block_outputs,
-        op_model=workflow_request.op_model,
-        op_api_key=workflow_request.op_api_key,
+        op_model=op_model,
+        op_api_key=op_api_key,
     )
 
     return workflow_run

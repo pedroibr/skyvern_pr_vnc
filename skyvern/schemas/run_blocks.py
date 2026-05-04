@@ -2,7 +2,7 @@ from enum import StrEnum
 import re
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, ValidationInfo, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 
 from skyvern.config import settings
 from skyvern.schemas.docs.doc_strings import OP_API_KEY_DOC_STRING, OP_MODEL_DOC_STRING, PROXY_URL_DOC_STRING
@@ -84,12 +84,15 @@ class BaseRunBlockRequest(BaseModel):
     def normalize_op_model(cls, op_model: str | None, info: ValidationInfo) -> str | None:
         if not op_model:
             return op_model
-        op_api_key = info.data.get("op_api_key") if info.data else None
-        if not op_api_key and not settings.OPENROUTER_API_KEY:
-            raise ValueError("op_api_key is required when no default OpenRouter API key is configured")
         if op_model.startswith("openrouter/"):
             return op_model.split("openrouter/", 1)[1]
         return op_model
+
+    @model_validator(mode="after")
+    def validate_openrouter_defaults(self) -> "BaseRunBlockRequest":
+        if self.op_model and not self.op_api_key and not settings.OPENROUTER_API_KEY and not self.browser_profile_id:
+            raise ValueError("op_api_key is required when no default OpenRouter API key is configured")
+        return self
 
 
 def _is_valid_proxy_url(url: str) -> bool:

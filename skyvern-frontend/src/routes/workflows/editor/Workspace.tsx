@@ -954,6 +954,7 @@ function Workspace({
       webhookCallbackUrl: selectedVersion.webhook_callback_url || "",
       persistBrowserSession: selectedVersion.persist_browser_session,
       model: selectedVersion.model,
+      openRouterModel: selectedVersion.openrouter_model,
       maxScreenshotScrolls: selectedVersion.max_screenshot_scrolls || 3,
       extraHttpHeaders: selectedVersion.extra_http_headers
         ? JSON.stringify(selectedVersion.extra_http_headers)

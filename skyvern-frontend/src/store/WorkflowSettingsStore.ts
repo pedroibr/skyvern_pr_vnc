@@ -10,6 +10,7 @@ export interface WorkflowSettingsState {
   proxyLocation: ProxyLocation;
   persistBrowserSession: boolean;
   model: WorkflowModel | null;
+  openRouterModel: string | null;
   maxScreenshotScrollingTimes: number | null;
   extraHttpHeaders: string | Record<string, unknown> | null;
   setWorkflowSettings: (
@@ -31,6 +32,7 @@ const defaultState: Omit<
   proxyLocation: ProxyLocation.Residential,
   persistBrowserSession: false,
   model: null,
+  openRouterModel: null,
   maxScreenshotScrollingTimes: null,
   extraHttpHeaders: null,
 };

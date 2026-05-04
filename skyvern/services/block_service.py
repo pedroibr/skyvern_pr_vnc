@@ -108,6 +108,23 @@ async def execute_blocks(
         block_labels=block_labels,
         block_outputs=block_outputs,
     )
+    workflow_run = await app.DATABASE.get_workflow_run(
+        workflow_run_id=workflow_run_id,
+        organization_id=organization.organization_id,
+    )
+    op_api_key = await workflow_service.resolve_profile_openrouter_api_key(
+        organization_id=organization.organization_id,
+        browser_profile_id=workflow_run.browser_profile_id if workflow_run else None,
+        op_api_key=op_api_key,
+    )
+    if workflow_run:
+        op_model = await workflow_service.resolve_workflow_openrouter_model(
+            organization_id=organization.organization_id,
+            workflow_id=workflow_run.workflow_id,
+            op_model=op_model,
+        )
+    else:
+        op_model = workflow_service.normalize_openrouter_model(op_model)
 
     await AsyncExecutorFactory.get_executor().execute_workflow(
         request=request,

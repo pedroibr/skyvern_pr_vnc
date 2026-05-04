@@ -120,6 +120,7 @@ function getWorkflowElements(version: WorkflowVersion) {
     webhookCallbackUrl: version.webhook_callback_url || "",
     persistBrowserSession: version.persist_browser_session,
     model: version.model,
+    openRouterModel: version.openrouter_model,
     maxScreenshotScrolls: version.max_screenshot_scrolls || 3,
     extraHttpHeaders: version.extra_http_headers
       ? JSON.stringify(version.extra_http_headers)

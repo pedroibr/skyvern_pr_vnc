@@ -614,6 +614,7 @@ class WorkflowCreateYAMLRequest(BaseModel):
     totp_identifier: str | None = None
     persist_browser_session: bool = False
     model: dict[str, Any] | None = None
+    openrouter_model: str | None = None
     workflow_definition: WorkflowDefinitionYAML
     is_saved_task: bool = False
     max_screenshot_scrolls: int | None = None
@@ -625,6 +626,18 @@ class WorkflowCreateYAMLRequest(BaseModel):
     run_sequentially: bool = False
     sequential_key: str | None = None
     folder_id: str | None = None
+
+    @field_validator("openrouter_model")
+    @classmethod
+    def normalize_openrouter_model(cls, openrouter_model: str | None) -> str | None:
+        if not openrouter_model:
+            return openrouter_model
+        openrouter_model = openrouter_model.strip()
+        if not openrouter_model:
+            return None
+        if openrouter_model.startswith("openrouter/"):
+            return openrouter_model.split("openrouter/", 1)[1]
+        return openrouter_model
 
 
 class WorkflowRequest(BaseModel):

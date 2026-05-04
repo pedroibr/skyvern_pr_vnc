@@ -342,6 +342,7 @@ def convert_to_workflow(
         totp_identifier=workflow_model.totp_identifier,
         persist_browser_session=workflow_model.persist_browser_session,
         model=workflow_model.model,
+        openrouter_model=workflow_model.openrouter_model,
         proxy_location=_deserialize_proxy_location(workflow_model.proxy_location),
         max_screenshot_scrolls=workflow_model.max_screenshot_scrolling_times,
         version=workflow_model.version,

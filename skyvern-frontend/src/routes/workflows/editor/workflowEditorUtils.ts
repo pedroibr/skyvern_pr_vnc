@@ -1361,6 +1361,7 @@ function getElements(
       proxyLocation: settings.proxyLocation ?? ProxyLocation.Residential,
       webhookCallbackUrl: settings.webhookCallbackUrl ?? "",
       model: settings.model,
+      openRouterModel: settings.openRouterModel ?? null,
       maxScreenshotScrolls: settings.maxScreenshotScrolls,
       extraHttpHeaders: settings.extraHttpHeaders,
       editable,
@@ -2527,6 +2528,7 @@ function getWorkflowSettings(nodes: Array<AppNode>): WorkflowSettings {
     proxyLocation: ProxyLocation.Residential,
     webhookCallbackUrl: null,
     model: null,
+    openRouterModel: null,
     maxScreenshotScrolls: null,
     extraHttpHeaders: null,
     runWith: "agent",
@@ -2549,6 +2551,7 @@ function getWorkflowSettings(nodes: Array<AppNode>): WorkflowSettings {
       proxyLocation: data.proxyLocation,
       webhookCallbackUrl: data.webhookCallbackUrl,
       model: data.model,
+      openRouterModel: data.openRouterModel,
       maxScreenshotScrolls: data.maxScreenshotScrolls,
       extraHttpHeaders:
         data.extraHttpHeaders && typeof data.extraHttpHeaders === "object"
@@ -3343,6 +3346,7 @@ function convert(workflow: WorkflowApiResponse): WorkflowCreateYAMLRequest {
     webhook_callback_url: workflow.webhook_callback_url,
     persist_browser_session: workflow.persist_browser_session,
     model: workflow.model,
+    openrouter_model: workflow.openrouter_model,
     totp_verification_url: workflow.totp_verification_url,
     max_screenshot_scrolls: workflow.max_screenshot_scrolls,
     extra_http_headers: workflow.extra_http_headers,

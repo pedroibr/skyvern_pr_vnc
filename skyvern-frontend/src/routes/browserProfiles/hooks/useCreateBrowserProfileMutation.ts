@@ -19,11 +19,13 @@ function useCreateBrowserProfileMutation({
       description,
       browserSessionId,
       proxyUrl,
+      openrouterApiKey,
     }: {
       name: string;
       description: string | null;
       browserSessionId: string;
       proxyUrl: string | null;
+      openrouterApiKey: string | null;
     }) => {
       const client = await getClient(credentialGetter, "sans-api-v1");
       return client.post<string, { data: BrowserProfile }>("/browser_profiles", {
@@ -31,6 +33,7 @@ function useCreateBrowserProfileMutation({
         description,
         browser_session_id: browserSessionId,
         proxy_url: proxyUrl,
+        openrouter_api_key: openrouterApiKey,
       });
     },
     onSuccess: (response) => {

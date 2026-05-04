@@ -9,6 +9,7 @@ export type WorkflowStartNodeData = {
   proxyLocation: ProxyLocation;
   persistBrowserSession: boolean;
   model: WorkflowModel | null;
+  openRouterModel: string | null;
   maxScreenshotScrolls: number | null;
   extraHttpHeaders: string | Record<string, unknown> | null;
   editable: boolean;

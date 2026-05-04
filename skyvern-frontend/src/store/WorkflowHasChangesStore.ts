@@ -133,6 +133,7 @@ const useWorkflowSave = (opts?: WorkflowSaveOpts) => {
         webhook_callback_url: saveData.settings.webhookCallbackUrl,
         persist_browser_session: saveData.settings.persistBrowserSession,
         model: saveData.settings.model,
+        openrouter_model: saveData.settings.openRouterModel,
         max_screenshot_scrolls: saveData.settings.maxScreenshotScrolls,
         totp_verification_url: saveData.workflow.totp_verification_url,
         extra_http_headers: extraHttpHeaders,
