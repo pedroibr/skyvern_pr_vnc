@@ -92,6 +92,14 @@ https://skyvern.pedroraimundo.com/public/browser-session/{browser_session_id}?to
 
 Esse token e assinado pelo backend e expira com a browser session. Se a session for fechada ou expirar, o viewer publico para de funcionar.
 
+## Timeout e Cleanup
+
+Toda Playwright session usa o campo `timeout` em minutos. O padrao e `60`.
+
+O timeout e contado a partir do inicio da browser session. Quando a session expira, o backend fecha automaticamente a browser session, libera os recursos locais e persiste o profile se a session tiver sido criada com `browser_profile_id`.
+
+Atividade na session nao renova o timeout automaticamente. Se precisar manter uma session por mais tempo, crie a session com um `timeout` maior, ate o limite atual de `1440` minutos.
+
 ## Criar Session com Profile
 
 Endpoint:

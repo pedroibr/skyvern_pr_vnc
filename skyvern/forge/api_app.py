@@ -57,6 +57,9 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, Any]:
     """Lifespan context manager for FastAPI app startup and shutdown."""
 
     LOG.info("Server started")
+    from skyvern.services.playwright_session_service import playwright_session_service
+
+    playwright_session_service.start_expired_session_cleanup()
     if forge_app.api_app_startup_event:
         LOG.info("Calling api app startup event")
         try:
@@ -70,6 +73,7 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[None, Any]:
             await forge_app.api_app_shutdown_event()
         except Exception:
             LOG.exception("Failed to execute api app shutdown event")
+    await playwright_session_service.stop_expired_session_cleanup()
     LOG.info("Server shutting down")
 
 

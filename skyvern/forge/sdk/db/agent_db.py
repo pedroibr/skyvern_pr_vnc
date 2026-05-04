@@ -4891,6 +4891,25 @@ class AgentDB(BaseAlchemyDB):
             LOG.error("UnexpectedError", exc_info=True)
             raise
 
+    async def get_active_playwright_persistent_browser_sessions(self) -> list[PersistentBrowserSession]:
+        """Get active persistent browser sessions created for Playwright control."""
+        try:
+            async with self.Session() as session:
+                result = await session.execute(
+                    select(PersistentBrowserSessionModel)
+                    .filter_by(deleted_at=None)
+                    .filter_by(completed_at=None)
+                    .filter_by(runnable_type="playwright_session")
+                )
+                sessions = result.scalars().all()
+                return [PersistentBrowserSession.model_validate(session) for session in sessions]
+        except SQLAlchemyError:
+            LOG.error("SQLAlchemyError", exc_info=True)
+            raise
+        except Exception:
+            LOG.error("UnexpectedError", exc_info=True)
+            raise
+
     async def create_task_run(
         self,
         task_run_type: RunType,

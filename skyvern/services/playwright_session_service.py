@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote
 
@@ -29,9 +29,62 @@ from skyvern.webeye.browser_state import BrowserState
 LOG = structlog.get_logger()
 
 PUBLIC_BROWSER_SESSION_VIEW_SCOPE = "browser_session_view"
+PLAYWRIGHT_SESSION_RUNNABLE_TYPE = "playwright_session"
+EXPIRED_SESSION_CLEANUP_INTERVAL_SECONDS = 60
 
 
 class PlaywrightSessionService:
+    def __init__(self) -> None:
+        self._expired_session_cleanup_task: asyncio.Task[None] | None = None
+
+    def start_expired_session_cleanup(self) -> None:
+        if self._expired_session_cleanup_task and not self._expired_session_cleanup_task.done():
+            return
+
+        self._expired_session_cleanup_task = asyncio.create_task(self._expired_session_cleanup_loop())
+
+    async def stop_expired_session_cleanup(self) -> None:
+        if not self._expired_session_cleanup_task:
+            return
+
+        self._expired_session_cleanup_task.cancel()
+        try:
+            await self._expired_session_cleanup_task
+        except asyncio.CancelledError:
+            pass
+        finally:
+            self._expired_session_cleanup_task = None
+
+    async def cleanup_expired_sessions(self) -> int:
+        browser_sessions = await app.DATABASE.get_active_playwright_persistent_browser_sessions()
+        now = datetime.utcnow()
+        closed_count = 0
+
+        for browser_session in browser_sessions:
+            if not self._is_session_expired(browser_session, now):
+                continue
+
+            try:
+                await app.PERSISTENT_SESSIONS_MANAGER.close_session(
+                    browser_session.organization_id,
+                    browser_session.persistent_browser_session_id,
+                )
+                closed_count += 1
+                LOG.info(
+                    "Closed expired Playwright session",
+                    organization_id=browser_session.organization_id,
+                    playwright_session_id=browser_session.persistent_browser_session_id,
+                    timeout_minutes=browser_session.timeout_minutes,
+                )
+            except Exception:
+                LOG.exception(
+                    "Failed to close expired Playwright session",
+                    organization_id=browser_session.organization_id,
+                    playwright_session_id=browser_session.persistent_browser_session_id,
+                )
+
+        return closed_count
+
     async def create_session(
         self,
         *,
@@ -51,7 +104,7 @@ class PlaywrightSessionService:
         browser_session = await app.PERSISTENT_SESSIONS_MANAGER.create_session(
             organization_id=organization_id,
             browser_profile_id=request.browser_profile_id,
-            runnable_type="playwright_session",
+            runnable_type=PLAYWRIGHT_SESSION_RUNNABLE_TYPE,
             timeout_minutes=request.timeout,
             proxy_location=request.proxy_location,
             proxy_url=proxy_url,
@@ -501,7 +554,7 @@ class PlaywrightSessionService:
 
     def _create_public_view_token(self, browser_session: PersistentBrowserSession) -> str:
         timeout_minutes = browser_session.timeout_minutes or 60
-        starts_at = browser_session.started_at or datetime.utcnow()
+        starts_at = self._to_utc_naive(browser_session.started_at or datetime.utcnow())
         expires_at = starts_at + timedelta(minutes=timeout_minutes)
         now = datetime.utcnow()
         if expires_at <= now:
@@ -528,6 +581,30 @@ class PlaywrightSessionService:
         except Exception:
             LOG.debug("Failed to read page title", exc_info=True)
         return page.url, title
+
+    async def _expired_session_cleanup_loop(self) -> None:
+        while True:
+            try:
+                await self.cleanup_expired_sessions()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                LOG.exception("Expired Playwright session cleanup failed")
+
+            await asyncio.sleep(EXPIRED_SESSION_CLEANUP_INTERVAL_SECONDS)
+
+    def _is_session_expired(self, browser_session: PersistentBrowserSession, now: datetime) -> bool:
+        if not browser_session.timeout_minutes:
+            return False
+
+        starts_at = self._to_utc_naive(browser_session.started_at or browser_session.created_at)
+        return starts_at + timedelta(minutes=browser_session.timeout_minutes) <= now
+
+    def _to_utc_naive(self, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            return value
+
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
 playwright_session_service = PlaywrightSessionService()
