@@ -298,6 +298,27 @@ function ActionNode({ id, data, type }: NodeProps<ActionNode>) {
                   <div className="flex items-center justify-between">
                     <div className="flex gap-2">
                       <Label className="text-xs font-normal text-slate-300">
+                        Press Enter after filling
+                      </Label>
+                      <HelpTooltip
+                        content={helpTooltips["action"]["pressEnterAfterFill"]}
+                      />
+                    </div>
+                    <div className="w-52">
+                      <Switch
+                        checked={data.pressEnterAfterFill}
+                        onCheckedChange={(checked) => {
+                          if (!editable) {
+                            return;
+                          }
+                          update({ pressEnterAfterFill: checked });
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex gap-2">
+                      <Label className="text-xs font-normal text-slate-300">
                         File Name
                       </Label>
                       <HelpTooltip

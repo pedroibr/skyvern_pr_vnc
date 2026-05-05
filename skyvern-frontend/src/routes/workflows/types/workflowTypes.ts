@@ -454,6 +454,7 @@ export type ActionBlock = WorkflowBlockBase & {
   totp_verification_url?: string | null;
   totp_identifier?: string | null;
   disable_cache?: boolean;
+  press_enter_after_fill?: boolean;
   engine: RunEngine | null;
 };
 

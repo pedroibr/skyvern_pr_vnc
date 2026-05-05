@@ -3710,6 +3710,7 @@ class ActionBlock(BaseTaskBlock):
     # There is a mypy bug with Literal. Without the type: ignore, mypy will raise an error:
     # Parameter 1 of Literal[...] cannot be of type "Any"
     block_type: Literal[BlockType.ACTION] = BlockType.ACTION  # type: ignore
+    press_enter_after_fill: bool = False
 
 
 class NavigationBlock(BaseTaskBlock):

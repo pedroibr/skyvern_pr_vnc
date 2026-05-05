@@ -1296,6 +1296,21 @@ class ForgeAgent:
                     page=current_page,
                     action=action,
                 )
+                if (
+                    isinstance(task_block, ActionBlock)
+                    and task_block.press_enter_after_fill
+                    and action.action_type == ActionType.INPUT_TEXT
+                    and results
+                    and results[-1].success
+                ):
+                    LOG.info(
+                        "Pressing Enter after successful ActionBlock text input",
+                        task_id=task.task_id,
+                        step_id=step.step_id,
+                        workflow_run_id=task.workflow_run_id,
+                        block_label=task_block.label,
+                    )
+                    await current_page.keyboard.press("Enter")
                 await app.AGENT_FUNCTION.post_action_execution(action)
                 detailed_agent_step_output.actions_and_results[action_idx] = (
                     action,

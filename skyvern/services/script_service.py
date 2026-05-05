@@ -1665,6 +1665,7 @@ async def action(
     url: str | None = None,
     max_steps: int | None = None,
     download_suffix: str | None = None,
+    press_enter_after_fill: bool = False,
     totp_identifier: str | None = None,
     totp_url: str | None = None,
     label: str | None = None,
@@ -1733,6 +1734,7 @@ async def action(
             totp_identifier=totp_identifier,
             totp_verification_url=totp_url,
             model=model,
+            press_enter_after_fill=press_enter_after_fill,
         )
         await action_block.execute_safe(
             workflow_run_id=block_validation_output.workflow_run_id,

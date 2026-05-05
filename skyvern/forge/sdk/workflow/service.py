@@ -3612,6 +3612,7 @@ class WorkflowService:
                 totp_verification_url=block_yaml.totp_verification_url,
                 totp_identifier=block_yaml.totp_identifier,
                 disable_cache=block_yaml.disable_cache,
+                press_enter_after_fill=block_yaml.press_enter_after_fill,
                 # DO NOT run complete verification for action block
                 complete_verification=False,
                 max_steps_per_run=1,

@@ -414,6 +414,7 @@ class ActionBlockYAML(BlockYAML):
     totp_verification_url: str | None = None
     totp_identifier: str | None = None
     disable_cache: bool = False
+    press_enter_after_fill: bool = False
 
 
 class NavigationBlockYAML(BlockYAML):

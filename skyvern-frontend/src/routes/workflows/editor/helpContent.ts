@@ -13,6 +13,8 @@ export const baseHelpTooltipContent = {
     "Specify the maximum number of steps a block can take in total.",
   completeOnDownload:
     "Allow Skyvern to auto-complete the block when it downloads a file.",
+  pressEnterAfterFill:
+    "If this action fills text into a field, press Enter immediately after the fill succeeds.",
   fileSuffix:
     "The complete filename (without extension) for downloaded files. This replaces the entire filename instead of being appended to a random name.",
   errorCodeMapping:
