@@ -45,7 +45,7 @@ services:
       - ENABLE_CODE_BLOCK=true
       - BROWSER_WIDTH=1920
       - BROWSER_HEIGHT=980
-      - ENABLE_PROXY=true
+      - ENABLE_PROXY=false
       - HOSTED_PROXY_POOL=http://brd-customer-hl_a7bdde50-zone-residential_proxy1:f26wlxluaaoj@brd.superproxy.io:33335
       - BRIGHTDATA_PROXY_SERVER=http://brd.superproxy.io:33335
       - BRIGHTDATA_USERNAME_BASE=brd-customer-hl_a7bdde50-zone-residential_proxy1
