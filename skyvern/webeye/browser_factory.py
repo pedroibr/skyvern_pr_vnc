@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Protocol, cast
-from urllib.parse import parse_qsl, urlparse
+from urllib.parse import parse_qsl, urlparse, urlunparse
 
 import psutil
 import structlog
@@ -367,7 +367,7 @@ def setup_proxy(proxy_location: ProxyLocationInput | None = None, proxy_url: str
             return None
         proxy_creds = _get_proxy_server_creds(proxy_url)
         return {
-            "server": proxy_url,
+            "server": _normalize_proxy_server_url(proxy_url),
             "username": proxy_creds.get("username", ""),
             "password": proxy_creds.get("password", ""),
         }
@@ -525,6 +525,17 @@ def _get_proxy_server_creds(proxy: str) -> dict:
         return {"username": parsed_url.username, "password": parsed_url.password}
     LOG.warning("No credentials found in the proxy URL.")
     return {}
+
+
+def _normalize_proxy_server_url(proxy: str) -> str:
+    parsed_url = urlparse(proxy)
+    host = parsed_url.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = host
+    if parsed_url.port:
+        netloc = f"{netloc}:{parsed_url.port}"
+    return urlunparse((parsed_url.scheme, netloc, "", "", "", ""))
 
 
 def _get_cdp_port(kwargs: dict) -> int | None:
