@@ -64,6 +64,8 @@ Resposta:
   "browser_session_id": "pbs_524724646208124226",
   "organization_id": "o_480479466260475224",
   "browser_profile_id": null,
+  "storage_connection_id": "stg_123456",
+  "storage_connection_name": "R2 Downloads",
   "browser_address": "http://localhost:9223",
   "app_url": "https://skyvern.pedroraimundo.com/browser-session/pbs_524724646208124226",
   "public_app_url": "https://skyvern.pedroraimundo.com/public/browser-session/pbs_524724646208124226?token=...",
@@ -77,6 +79,17 @@ Resposta:
 ```
 
 O `playwright_session_id` e o `browser_session_id` sao o mesmo ID (`pbs_...`). Use esse ID nos proximos comandos.
+
+`storage_connection_id` identifica o bucket S3/R2 resolvido para os downloads
+da session. A prioridade e:
+
+1. `storage_connection_id` enviado ao criar a session;
+2. bucket default do browser profile;
+3. bucket default da organizacao;
+4. nenhum bucket.
+
+Sem bucket resolvido, as acoes normais continuam funcionando, mas
+`action: "download"` retorna `status: "failed"`.
 
 Use `app_url` para abrir o stream visual do browser pela interface publica do Skyvern.
 
@@ -127,6 +140,8 @@ Comportamento:
 - Se o profile tiver `proxy_url` default, a session usa esse proxy.
 - Se o request passar `proxy_url`, o proxy do request sobrescreve o default do profile.
 - Ao fechar a session, as alteracoes do navegador sao persistidas de volta no profile.
+- Se o profile tiver bucket default, a session usa esse bucket, exceto quando
+  o request enviar outro `storage_connection_id`.
 
 ## Criar Session com Proxy Manual
 
@@ -302,6 +317,70 @@ curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSI
     "expression": "() => document.title"
   }'
 ```
+
+### Baixar arquivo para S3/R2
+
+Use `download` no lugar de `click` quando o elemento deve iniciar um download.
+O backend registra a espera antes de clicar, aguarda o arquivo, envia ao bucket
+da session e devolve uma URL GET assinada.
+
+```bash
+curl -s -X POST "https://skyvern.pedroraimundo.com/v1/playwright/sessions/$SESSION_ID/actions" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "download",
+    "selector": "button[data-testid=\"export\"]",
+    "timeout_ms": 120000
+  }'
+```
+
+Tambem aceita `x` e `y` no lugar de `selector`. `filename` pode sobrescrever o
+nome sugerido pelo browser.
+
+Resposta:
+
+```json
+{
+  "action": "download",
+  "status": "success",
+  "current_url": "https://example.com/reports",
+  "title": "Reports",
+  "result": {
+    "download_id": "dl_123456",
+    "browser_session_id": "pbs_123456",
+    "storage_connection_id": "stg_123456",
+    "filename": "report.zip",
+    "content_type": "application/zip",
+    "size_bytes": 8421032,
+    "sha256": "...",
+    "status": "ready",
+    "download_url": "https://...r2.cloudflarestorage.com/...?X-Amz-Signature=...",
+    "expires_at": "2026-07-27T18:30:00Z",
+    "created_at": "2026-07-27T18:15:00Z",
+    "completed_at": "2026-07-27T18:15:03Z"
+  },
+  "error": null
+}
+```
+
+A URL assinada e um bearer token temporario. Nao a registre em logs nem a
+compartilhe alem do destinatario esperado.
+
+Para listar downloads sem gerar novas URLs:
+
+```http
+GET /v1/playwright/sessions/{session_id}/downloads
+```
+
+Para gerar uma URL nova depois que a anterior expirar:
+
+```http
+POST /v1/playwright/sessions/{session_id}/downloads/{download_id}/signed-url
+```
+
+Esses endpoints continuam disponiveis depois que o browser e fechado, desde
+que a conexao de storage e o objeto continuem existentes.
 
 ## Snapshot da Pagina
 
@@ -574,6 +653,7 @@ Ao fechar:
 ```json
 {
   "browser_profile_id": "bp_123456",
+  "storage_connection_id": "stg_123456",
   "timeout": 60,
   "proxy_location": null,
   "proxy_url": "http://user:password@host:port",
@@ -585,6 +665,8 @@ Ao fechar:
 Campos:
 
 - `browser_profile_id`: profile opcional para iniciar o browser com cookies/storage persistidos.
+- `storage_connection_id`: bucket S3/R2 opcional; sobrescreve defaults do
+  profile e da organizacao.
 - `timeout`: timeout da session em minutos. Minimo 5, maximo 1440.
 - `proxy_location`: localizacao do proxy gerenciado, se usado.
 - `proxy_url`: proxy manual. Sobrescreve proxy default do profile.
@@ -611,6 +693,7 @@ Campos:
   "timeout_ms": 30000,
   "wait_seconds": 1,
   "full_page": true,
+  "filename": "report.zip",
   "instructions": "Extraia produtos da pagina",
   "schema": {
     "type": "object",
@@ -646,6 +729,70 @@ Acoes suportadas:
 - `screenshot`
 - `snapshot`
 - `extract`
+- `download`
+
+## Conexoes S3/R2
+
+A UI possui a pagina `Buckets`, usada para conectar buckets existentes. O
+backend nao cria o bucket remoto nem solicita credenciais administrativas.
+
+Endpoints:
+
+| Metodo | Endpoint | Finalidade |
+| --- | --- | --- |
+| `POST` | `/v1/storage_connections` | Conectar bucket |
+| `GET` | `/v1/storage_connections` | Listar conexoes |
+| `GET` | `/v1/storage_connections/{id}` | Consultar conexao |
+| `PATCH` | `/v1/storage_connections/{id}` | Atualizar conexao |
+| `DELETE` | `/v1/storage_connections/{id}` | Remover conexao sem referencias |
+| `POST` | `/v1/storage_connections/{id}/test` | Testar acesso ao bucket |
+
+Exemplo Cloudflare R2:
+
+```json
+{
+  "name": "R2 Downloads",
+  "provider": "cloudflare_r2",
+  "bucket_name": "skyvern-downloads",
+  "endpoint_url": "https://ACCOUNT_ID.r2.cloudflarestorage.com",
+  "region": "auto",
+  "key_prefix": "skyvern",
+  "access_key_id": "ACCESS_KEY_ID",
+  "secret_access_key": "SECRET_ACCESS_KEY",
+  "presigned_url_ttl_seconds": 900,
+  "is_default": true
+}
+```
+
+O secret e write-only, cifrado antes de ser persistido e redigido pelo request
+logger. As respostas retornam apenas uma dica mascarada do Access Key ID.
+
+Objetos de downloads usam a estrutura:
+
+```text
+{key_prefix}/playwright/{organization_id}/{browser_session_id}/{download_id}/{filename}
+```
+
+## Contrato recomendado para MCP
+
+O adaptador MCP externo deve expor uma ferramenta especifica, por exemplo
+`playwright_download`, e chamar `action: "download"`. Nao deve executar
+`click` antes.
+
+Descricao recomendada:
+
+> Clica em um elemento que deve iniciar um download, espera o arquivo,
+> envia-o ao bucket configurado na sessao e retorna uma URL temporaria. Use no
+> lugar de click quando a intencao for baixar, exportar ou salvar um arquivo.
+
+Inputs:
+
+- `session_id`
+- `selector` ou `x`/`y`
+- `timeout_ms` opcional
+- `filename` opcional
+
+O MCP deve devolver `result` sem baixar nem converter o arquivo para base64.
 
 ## Resposta de Action
 
@@ -721,3 +868,5 @@ curl -s -X POST "$BASE_URL/playwright/sessions/$SESSION_ID/close" \
 - Para profile, sempre feche a session para persistir alteracoes.
 - Para automacao por IA, o fluxo recomendado e alternar `snapshot`, uma acao, `snapshot` novamente, e assim por diante.
 - A API ainda nao expoe um endpoint MCP nativo. O modo atual e REST.
+- A ferramenta MCP que encapsula `download` pertence ao adaptador MCP externo;
+  ela nao esta implementada pelo MCP oficial `skyvern run mcp`.

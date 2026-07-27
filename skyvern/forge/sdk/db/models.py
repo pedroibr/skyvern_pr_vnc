@@ -30,6 +30,7 @@ from skyvern.forge.sdk.db.id import (
     generate_bitwarden_login_credential_parameter_id,
     generate_bitwarden_sensitive_information_parameter_id,
     generate_browser_profile_id,
+    generate_browser_session_download_id,
     generate_credential_id,
     generate_credential_parameter_id,
     generate_debug_session_id,
@@ -45,6 +46,7 @@ from skyvern.forge.sdk.db.id import (
     generate_script_id,
     generate_script_revision_id,
     generate_step_id,
+    generate_storage_connection_id,
     generate_task_generation_id,
     generate_task_id,
     generate_task_run_id,
@@ -847,6 +849,7 @@ class PersistentBrowserSessionModel(Base):
     persistent_browser_session_id = Column(String, primary_key=True, default=generate_persistent_browser_session_id)
     organization_id = Column(String, nullable=False, index=True)
     browser_profile_id = Column(String, nullable=True, index=True)
+    storage_connection_id = Column(String, nullable=True, index=True)
     runnable_type = Column(String, nullable=True)
     runnable_id = Column(String, nullable=True, index=True)
     browser_id = Column(String, nullable=True)
@@ -879,9 +882,72 @@ class BrowserProfileModel(Base):
     description = Column(String, nullable=True)
     proxy_url = Column(String, nullable=True)
     openrouter_api_key = Column(String, nullable=True)
+    default_storage_connection_id = Column(String, nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     modified_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
     deleted_at = Column(DateTime, nullable=True)
+
+
+class StorageConnectionModel(Base):
+    __tablename__ = "storage_connections"
+    __table_args__ = (
+        Index("idx_storage_connections_org", "organization_id"),
+        Index(
+            "uq_storage_connections_org_default",
+            "organization_id",
+            unique=True,
+            postgresql_where=sqlalchemy.text("is_default IS TRUE AND deleted_at IS NULL"),
+        ),
+        Index(
+            "uq_storage_connections_org_name_active",
+            "organization_id",
+            "name",
+            unique=True,
+            postgresql_where=sqlalchemy.text("deleted_at IS NULL"),
+        ),
+    )
+
+    storage_connection_id = Column(String, primary_key=True, default=generate_storage_connection_id)
+    organization_id = Column(String, nullable=False)
+    name = Column(String, nullable=False)
+    provider = Column(String, nullable=False)
+    bucket_name = Column(String, nullable=False)
+    endpoint_url = Column(String, nullable=False)
+    region = Column(String, nullable=False, default="auto")
+    key_prefix = Column(String, nullable=True)
+    access_key_id = Column(String, nullable=False)
+    encrypted_secret_access_key = Column(UnicodeText, nullable=False)
+    encryption_method = Column(String, nullable=False)
+    presigned_url_ttl_seconds = Column(Integer, nullable=False, default=900)
+    is_default = Column(Boolean, nullable=False, default=False)
+    last_tested_at = Column(DateTime, nullable=True)
+    last_test_error = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    modified_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+    deleted_at = Column(DateTime, nullable=True)
+
+
+class BrowserSessionDownloadModel(Base):
+    __tablename__ = "browser_session_downloads"
+    __table_args__ = (
+        Index("idx_browser_session_downloads_org_session", "organization_id", "browser_session_id"),
+        Index("idx_browser_session_downloads_storage", "storage_connection_id"),
+    )
+
+    download_id = Column(String, primary_key=True, default=generate_browser_session_download_id)
+    organization_id = Column(String, nullable=False)
+    browser_session_id = Column(String, nullable=False)
+    storage_connection_id = Column(String, nullable=False)
+    object_key = Column(UnicodeText, nullable=True)
+    original_filename = Column(String, nullable=True)
+    content_type = Column(String, nullable=True)
+    size_bytes = Column(BigInteger, nullable=True)
+    sha256 = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="pending")
+    error = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    modified_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+    completed_at = Column(DateTime, nullable=True)
 
 
 class TaskRunModel(Base):

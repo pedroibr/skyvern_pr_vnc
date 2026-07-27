@@ -4,6 +4,7 @@ import { useSidebarStore } from "@/store/SidebarStore";
 import { cn } from "@/util/utils";
 import {
   CounterClockwiseClockIcon,
+  ArchiveIcon,
   GearIcon,
   GlobeIcon,
   LightningBoltIcon,
@@ -62,6 +63,11 @@ function SideNav() {
             label: "Credentials",
             to: "/credentials",
             icon: <KeyIcon className="size-6" />,
+          },
+          {
+            label: "Buckets",
+            to: "/buckets",
+            icon: <ArchiveIcon className="size-6" />,
           },
         ]}
       />

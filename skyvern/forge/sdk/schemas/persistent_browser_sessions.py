@@ -37,6 +37,7 @@ class PersistentBrowserSession(BaseModel):
     persistent_browser_session_id: str
     organization_id: str
     browser_profile_id: str | None = None
+    storage_connection_id: str | None = None
     runnable_type: str | None = None
     runnable_id: str | None = None
     browser_address: str | None = None

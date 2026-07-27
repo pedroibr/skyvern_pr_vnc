@@ -4,8 +4,11 @@ import asyncio
 import base64
 import hashlib
 import json
+import shutil
+import tempfile
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
@@ -16,9 +19,9 @@ from playwright.async_api import Page
 
 from skyvern.config import settings
 from skyvern.forge import app
+from skyvern.forge.sdk.api.llm.schema_validator import validate_and_fill_extraction_result
 from skyvern.forge.sdk.core import skyvern_context
 from skyvern.forge.sdk.core.skyvern_context import SkyvernContext
-from skyvern.forge.sdk.api.llm.schema_validator import validate_and_fill_extraction_result
 from skyvern.forge.sdk.schemas.persistent_browser_sessions import PersistentBrowserSession
 from skyvern.schemas.playwright_sessions import (
     CreatePlaywrightSessionRequest,
@@ -28,6 +31,7 @@ from skyvern.schemas.playwright_sessions import (
     PlaywrightSessionResponse,
     PublicPlaywrightSessionResponse,
 )
+from skyvern.services.storage_connection_service import storage_connection_service
 from skyvern.webeye.browser_state import BrowserState
 
 LOG = structlog.get_logger()
@@ -96,18 +100,26 @@ class PlaywrightSessionService:
         request: CreatePlaywrightSessionRequest,
     ) -> PlaywrightSessionResponse:
         proxy_url = request.proxy_url
-        if request.browser_profile_id and not proxy_url:
+        profile = None
+        if request.browser_profile_id:
             profile = await app.DATABASE.get_browser_profile(
                 profile_id=request.browser_profile_id,
                 organization_id=organization_id,
             )
             if not profile:
                 raise HTTPException(status_code=404, detail=f"Browser profile {request.browser_profile_id} not found")
-            proxy_url = profile.proxy_url
+            proxy_url = proxy_url or profile.proxy_url
+
+        storage_connection_id = await storage_connection_service.resolve_connection_id(
+            organization_id=organization_id,
+            requested_connection_id=request.storage_connection_id,
+            browser_profile=profile,
+        )
 
         browser_session = await app.PERSISTENT_SESSIONS_MANAGER.create_session(
             organization_id=organization_id,
             browser_profile_id=request.browser_profile_id,
+            storage_connection_id=storage_connection_id,
             runnable_type=PLAYWRIGHT_SESSION_RUNNABLE_TYPE,
             timeout_minutes=request.timeout,
             proxy_location=request.proxy_location,
@@ -229,7 +241,7 @@ class PlaywrightSessionService:
         page = await browser_state.must_get_working_page()
         try:
             async with asyncio.timeout(request.timeout_ms / 1000):
-                result = await self._execute_action(page, request)
+                result = await self._execute_action(page, request, browser_session)
             current_url, title = await self._page_identity(page)
             screenshot_base64 = result if request.action == "screenshot" else None
             snapshot = result if request.action == "snapshot" else None
@@ -344,7 +356,12 @@ class PlaywrightSessionService:
         finally:
             skyvern_context.reset()
 
-    async def _execute_action(self, page: Page, request: PlaywrightActionRequest) -> Any:
+    async def _execute_action(
+        self,
+        page: Page,
+        request: PlaywrightActionRequest,
+        browser_session: PersistentBrowserSession,
+    ) -> Any:
         if request.action == "goto":
             if not request.url:
                 raise ValueError("goto requires url")
@@ -353,16 +370,7 @@ class PlaywrightSessionService:
             return {"status": response.status if response else None, "url": page.url}
 
         if request.action == "click":
-            if request.selector:
-                await page.locator(request.selector).click(
-                    button=request.button,
-                    click_count=request.click_count,
-                    timeout=request.timeout_ms,
-                )
-                return None
-            if request.x is None or request.y is None:
-                raise ValueError("click requires selector or x/y")
-            await page.mouse.click(request.x, request.y, button=request.button, click_count=request.click_count)
+            await self._click(page, request)
             return None
 
         if request.action == "fill":
@@ -436,7 +444,56 @@ class PlaywrightSessionService:
         if request.action == "extract":
             return await self._execute_extract(page, request)
 
+        if request.action == "download":
+            return await self._execute_download(page, request, browser_session)
+
         raise ValueError(f"Unsupported action {request.action}")
+
+    async def _click(self, page: Page, request: PlaywrightActionRequest) -> None:
+        if request.selector:
+            await page.locator(request.selector).click(
+                button=request.button,
+                click_count=request.click_count,
+                timeout=request.timeout_ms,
+            )
+            return
+        if request.x is None or request.y is None:
+            raise ValueError(f"{request.action} requires selector or x/y")
+        await page.mouse.click(request.x, request.y, button=request.button, click_count=request.click_count)
+
+    async def _execute_download(
+        self,
+        page: Page,
+        request: PlaywrightActionRequest,
+        browser_session: PersistentBrowserSession,
+    ) -> dict[str, Any]:
+        if not browser_session.storage_connection_id:
+            raise ValueError(
+                "No storage connection is configured for this session. "
+                "Choose a bucket when opening the session or configure a default bucket."
+            )
+
+        temp_dir = Path(tempfile.mkdtemp(prefix="skyvern_playwright_download_"))
+        try:
+            async with page.expect_download(timeout=request.timeout_ms) as download_info:
+                await self._click(page, request)
+            download = await download_info.value
+            failure = await download.failure()
+            if failure:
+                raise RuntimeError(f"Browser download failed: {failure}")
+
+            suggested_filename = download.suggested_filename or "download"
+            local_path = temp_dir / "payload"
+            await download.save_as(local_path)
+            response = await storage_connection_service.upload_browser_download(
+                browser_session=browser_session,
+                local_file_path=str(local_path),
+                suggested_filename=suggested_filename,
+                filename_override=request.filename,
+            )
+            return response.model_dump(mode="json")
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
 
     async def _execute_extract(self, page: Page, request: PlaywrightActionRequest) -> dict[str, Any]:
         if not request.instructions:
@@ -971,6 +1028,10 @@ class PlaywrightSessionService:
         page: Page | None,
     ) -> PlaywrightSessionResponse:
         current_url, title = await self._page_identity(page)
+        storage_connection_id, storage_connection_name = await storage_connection_service.connection_summary(
+            organization_id=browser_session.organization_id,
+            storage_connection_id=browser_session.storage_connection_id,
+        )
         app_url = (
             f"{settings.SKYVERN_APP_URL.rstrip('/')}"
             f"/browser-session/{browser_session.persistent_browser_session_id}"
@@ -980,6 +1041,8 @@ class PlaywrightSessionService:
             browser_session_id=browser_session.persistent_browser_session_id,
             organization_id=browser_session.organization_id,
             browser_profile_id=browser_session.browser_profile_id,
+            storage_connection_id=storage_connection_id,
+            storage_connection_name=storage_connection_name,
             browser_address=browser_session.browser_address,
             app_url=app_url,
             public_app_url=self._build_public_app_url(browser_session),

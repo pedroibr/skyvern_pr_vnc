@@ -31,6 +31,7 @@ from skyvern.forge.sdk.schemas.browser_profiles import (
 from skyvern.forge.sdk.schemas.organizations import Organization
 from skyvern.forge.sdk.services import org_auth_service
 from skyvern.schemas.browser_sessions import CreateBrowserSessionRequest
+from skyvern.services.storage_connection_service import storage_connection_service
 from skyvern.webeye.schemas import BrowserSessionResponse
 
 LOG = structlog.get_logger()
@@ -82,6 +83,10 @@ async def create_browser_profile(
     current_org: Organization = Depends(org_auth_service.get_current_org),
 ) -> BrowserProfile:
     organization_id = current_org.organization_id
+    await storage_connection_service.validate_profile_connection(
+        organization_id=organization_id,
+        storage_connection_id=request.default_storage_connection_id,
+    )
     LOG.info(
         "Creating browser profile",
         organization_id=organization_id,
@@ -97,6 +102,7 @@ async def create_browser_profile(
             description=request.description,
             proxy_url=request.proxy_url,
             openrouter_api_key=request.openrouter_api_key,
+            default_storage_connection_id=request.default_storage_connection_id,
             browser_session_id=browser_session_id,
         )
 
@@ -108,6 +114,7 @@ async def create_browser_profile(
         description=request.description,
         proxy_url=request.proxy_url,
         openrouter_api_key=request.openrouter_api_key,
+        default_storage_connection_id=request.default_storage_connection_id,
         workflow_run_id=workflow_run_id,
     )
 
@@ -324,6 +331,10 @@ async def update_browser_profile(
     )
 
     try:
+        await storage_connection_service.validate_profile_connection(
+            organization_id=organization_id,
+            storage_connection_id=request.default_storage_connection_id,
+        )
         return await app.DATABASE.update_browser_profile(
             profile_id=profile_id,
             organization_id=organization_id,
@@ -332,6 +343,8 @@ async def update_browser_profile(
             proxy_url=request.proxy_url,
             openrouter_api_key=request.openrouter_api_key,
             clear_openrouter_api_key=request.clear_openrouter_api_key,
+            default_storage_connection_id=request.default_storage_connection_id,
+            update_default_storage_connection="default_storage_connection_id" in request.model_fields_set,
         )
     except IntegrityError as exc:
         _handle_duplicate_profile_name(organization_id=organization_id, name=request.name, exc=exc)
@@ -370,6 +383,11 @@ async def open_browser_profile_session(
     browser_session = await app.PERSISTENT_SESSIONS_MANAGER.create_session(
         organization_id=organization_id,
         browser_profile_id=profile_id,
+        storage_connection_id=await storage_connection_service.resolve_connection_id(
+            organization_id=organization_id,
+            requested_connection_id=request.storage_connection_id,
+            browser_profile=profile,
+        ),
         timeout_minutes=request.timeout,
         proxy_location=request.proxy_location,
         proxy_url=request.proxy_url or profile.proxy_url,
@@ -385,6 +403,7 @@ async def _create_profile_from_session(
     description: str | None,
     proxy_url: str | None,
     openrouter_api_key: str | None,
+    default_storage_connection_id: str | None,
     browser_session_id: str,
 ) -> BrowserProfile:
     browser_session = await app.DATABASE.get_persistent_browser_session(browser_session_id, organization_id)
@@ -421,6 +440,7 @@ async def _create_profile_from_session(
             description=description,
             proxy_url=proxy_url or browser_session.proxy_url,
             openrouter_api_key=openrouter_api_key,
+            default_storage_connection_id=default_storage_connection_id,
         )
     except IntegrityError as exc:
         _handle_duplicate_profile_name(organization_id=organization_id, name=name, exc=exc)
@@ -458,6 +478,7 @@ async def _create_profile_from_workflow_run(
     description: str | None,
     proxy_url: str | None,
     openrouter_api_key: str | None,
+    default_storage_connection_id: str | None,
     workflow_run_id: str,
 ) -> BrowserProfile:
     workflow_run = await app.DATABASE.get_workflow_run(workflow_run_id, organization_id=organization_id)
@@ -528,6 +549,7 @@ async def _create_profile_from_workflow_run(
             description=description,
             proxy_url=proxy_url or workflow_run.proxy_url,
             openrouter_api_key=openrouter_api_key,
+            default_storage_connection_id=default_storage_connection_id,
         )
     except IntegrityError as exc:
         _handle_duplicate_profile_name(organization_id=organization_id, name=name, exc=exc)

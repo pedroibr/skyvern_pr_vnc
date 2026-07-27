@@ -22,11 +22,13 @@ function useOpenBrowserProfileSessionMutation({
       proxyLocation,
       proxyUrl,
       timeout,
+      storageConnectionId,
     }: {
       browserProfileId: string;
       proxyLocation: ProxyLocation | null;
       proxyUrl: string | null;
       timeout: number | null;
+      storageConnectionId: string | null;
     }) => {
       const client = await getClient(credentialGetter, "sans-api-v1");
       return client.post<string, { data: BrowserSession }>(
@@ -35,6 +37,7 @@ function useOpenBrowserProfileSessionMutation({
           proxy_location: proxyLocation,
           proxy_url: proxyUrl,
           timeout,
+          storage_connection_id: storageConnectionId,
         },
       );
     },

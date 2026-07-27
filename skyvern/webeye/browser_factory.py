@@ -174,18 +174,24 @@ def set_download_file_listener(
     browser_context.on("page", listen_to_new_page)
 
 
-def initialize_download_dir() -> str:
+def _context_download_id() -> str | None:
     context = ensure_context()
-    return get_download_dir(
-        context.run_id if context and context.run_id else context.workflow_run_id or context.task_id
-    )
+    if not context:
+        return None
+    run_id = context.run_id or context.workflow_run_id or context.task_id
+    if run_id:
+        return run_id
+    if context.organization_id and context.browser_session_id:
+        return os.path.join(context.organization_id, context.browser_session_id)
+    return None
+
+
+def initialize_download_dir() -> str:
+    return get_download_dir(_context_download_id())
 
 
 async def _apply_download_behaviour(browser: Browser) -> None:
-    context = ensure_context()
-    download_dir = get_download_dir(
-        context.run_id if context and context.run_id else context.workflow_run_id or context.task_id
-    )
+    download_dir = get_download_dir(_context_download_id())
     cdp_session = await browser.new_browser_cdp_session()
     await cdp_session.send(
         "Browser.setDownloadBehavior",

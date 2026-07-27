@@ -37,6 +37,7 @@ import { useBrowserSessionsQuery } from "@/routes/browserSessions/hooks/useBrows
 import { useCreateBrowserSessionMutation } from "@/routes/browserSessions/hooks/useCreateBrowserSessionMutation";
 import { type BrowserSession } from "@/routes/workflows/types/browserSessionTypes";
 import { CopyText } from "@/routes/workflows/editor/Workspace";
+import { StorageConnectionSelect } from "@/routes/storageConnections/StorageConnectionSelect";
 import { basicTimeFormat } from "@/util/timeFormat";
 import { cn, formatMs, toDate } from "@/util/utils";
 
@@ -66,10 +67,12 @@ function BrowserSessions() {
     proxyLocation: ProxyLocation;
     proxyUrl: string;
     timeoutMinutes: number;
+    storageConnectionId: string | null;
   }>({
     proxyLocation: ProxyLocation.Residential,
     proxyUrl: "",
     timeoutMinutes: 60,
+    storageConnectionId: null,
   });
 
   const page = searchParams.get("page") ? Number(searchParams.get("page")) : 1;
@@ -385,6 +388,15 @@ function BrowserSessions() {
                     }}
                   />
                 </div>
+                <StorageConnectionSelect
+                  value={sessionOptions.storageConnectionId}
+                  onChange={(storageConnectionId) =>
+                    setSessionOptions({
+                      ...sessionOptions,
+                      storageConnectionId,
+                    })
+                  }
+                />
                 <Button
                   disabled={createBrowserSessionMutation.isPending}
                   className="mt-6 w-full"
@@ -393,6 +405,7 @@ function BrowserSessions() {
                       proxyLocation: sessionOptions.proxyLocation,
                       proxyUrl: sessionOptions.proxyUrl.trim() || null,
                       timeout: sessionOptions.timeoutMinutes,
+                      storageConnectionId: sessionOptions.storageConnectionId,
                     });
                   }}
                 >

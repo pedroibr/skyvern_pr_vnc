@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from urllib.parse import urlparse
 from datetime import datetime, timedelta, timezone
 from math import floor
+from urllib.parse import urlparse
 
 import structlog
 from playwright._impl._errors import TargetClosedError
@@ -20,7 +20,7 @@ from skyvern.forge.sdk.schemas.persistent_browser_sessions import (
     PersistentBrowserSessionStatus,
     is_final_status,
 )
-from skyvern.schemas.runs import ProxyLocation, ProxyLocationInput
+from skyvern.schemas.runs import ProxyLocationInput
 from skyvern.webeye.browser_state import BrowserState
 
 LOG = structlog.get_logger()
@@ -375,6 +375,7 @@ class PersistentSessionsManager:
         self,
         organization_id: str,
         browser_profile_id: str | None = None,
+        storage_connection_id: str | None = None,
         runnable_id: str | None = None,
         runnable_type: str | None = None,
         timeout_minutes: int | None = None,
@@ -392,6 +393,7 @@ class PersistentSessionsManager:
         browser_session_db = await self.database.create_persistent_browser_session(
             organization_id=organization_id,
             browser_profile_id=browser_profile_id,
+            storage_connection_id=storage_connection_id,
             runnable_type=runnable_type,
             runnable_id=runnable_id,
             timeout_minutes=timeout_minutes,

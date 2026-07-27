@@ -14,7 +14,9 @@ from skyvern.schemas.playwright_sessions import (
     PlaywrightSessionResponse,
     PublicPlaywrightSessionResponse,
 )
+from skyvern.schemas.storage_connections import BrowserSessionDownloadResponse
 from skyvern.services.playwright_session_service import playwright_session_service
+from skyvern.services.storage_connection_service import storage_connection_service
 
 
 @base_router.post(
@@ -162,6 +164,41 @@ async def get_playwright_screenshot(
     return await playwright_session_service.get_screenshot(
         organization_id=current_org.organization_id,
         playwright_session_id=playwright_session_id,
+    )
+
+
+@base_router.get(
+    "/playwright/sessions/{playwright_session_id}/downloads",
+    response_model=list[BrowserSessionDownloadResponse],
+    tags=["Playwright"],
+    summary="List downloads from a Playwright session",
+)
+async def list_playwright_downloads(
+    playwright_session_id: str = Path(..., description="Playwright session ID."),
+    current_org: Organization = Depends(org_auth_service.get_current_org),
+) -> list[BrowserSessionDownloadResponse]:
+    return await storage_connection_service.list_downloads(
+        organization_id=current_org.organization_id,
+        browser_session_id=playwright_session_id,
+    )
+
+
+@base_router.post(
+    "/playwright/sessions/{playwright_session_id}/downloads/{download_id}/signed-url",
+    response_model=BrowserSessionDownloadResponse,
+    tags=["Playwright"],
+    summary="Create a fresh signed URL for a Playwright download",
+)
+async def create_playwright_download_signed_url(
+    playwright_session_id: str = Path(..., description="Playwright session ID."),
+    download_id: str = Path(..., description="Download ID."),
+    current_org: Organization = Depends(org_auth_service.get_current_org),
+) -> BrowserSessionDownloadResponse:
+    return await storage_connection_service.get_download(
+        organization_id=current_org.organization_id,
+        browser_session_id=playwright_session_id,
+        download_id=download_id,
+        include_signed_url=True,
     )
 
 

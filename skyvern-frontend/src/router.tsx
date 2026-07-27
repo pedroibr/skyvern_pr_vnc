@@ -31,6 +31,7 @@ import { WorkflowRunCode } from "@/routes/workflows/workflowRun/WorkflowRunCode"
 import { DebugStoreProvider } from "@/store/DebugStoreContext";
 import { CredentialsPage } from "@/routes/credentials/CredentialsPage.tsx";
 import { RunRouter } from "@/routes/runs/RunRouter";
+import { StorageConnections } from "@/routes/storageConnections/StorageConnections";
 
 const router = createBrowserRouter([
   {
@@ -70,6 +71,10 @@ const router = createBrowserRouter([
       {
         path: "browser-profiles",
         element: <BrowserProfiles />,
+      },
+      {
+        path: "buckets",
+        element: <StorageConnections />,
       },
       {
         index: true,

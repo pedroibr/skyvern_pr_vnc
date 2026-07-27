@@ -23,6 +23,7 @@ from skyvern.schemas.browser_sessions import (
     ProcessBrowserSessionRecordingRequest,
     ProcessBrowserSessionRecordingResponse,
 )
+from skyvern.services.storage_connection_service import storage_connection_service
 from skyvern.webeye.schemas import BrowserSessionResponse
 
 
@@ -91,6 +92,11 @@ async def create_browser_session(
 ) -> BrowserSessionResponse:
     browser_session = await app.PERSISTENT_SESSIONS_MANAGER.create_session(
         organization_id=current_org.organization_id,
+        storage_connection_id=await storage_connection_service.resolve_connection_id(
+            organization_id=current_org.organization_id,
+            requested_connection_id=browser_session_request.storage_connection_id,
+            browser_profile=None,
+        ),
         timeout_minutes=browser_session_request.timeout,
         proxy_location=browser_session_request.proxy_location,
         proxy_url=browser_session_request.proxy_url,

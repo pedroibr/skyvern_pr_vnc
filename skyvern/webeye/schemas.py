@@ -52,6 +52,10 @@ class BrowserSessionResponse(BaseModel):
     )
     vnc_streaming_supported: bool = Field(False, description="Whether the browser session supports VNC streaming")
     download_path: str | None = Field(None, description="The path where the browser session downloads files")
+    storage_connection_id: str | None = Field(
+        None,
+        description="S3/R2 storage connection selected for browser downloads.",
+    )
     downloaded_files: list[FileInfo] | None = Field(
         None, description="The list of files downloaded by the browser session"
     )
@@ -128,6 +132,7 @@ class BrowserSessionResponse(BaseModel):
             modified_at=browser_session.modified_at,
             deleted_at=browser_session.deleted_at,
             download_path=download_path,
+            storage_connection_id=browser_session.storage_connection_id,
             downloaded_files=downloaded_files,
             recordings=recordings,
             extensions=browser_session.extensions,

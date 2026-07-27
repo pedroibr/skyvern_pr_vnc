@@ -12,6 +12,10 @@ from skyvern.schemas.runs import ProxyLocation
 
 class CreatePlaywrightSessionRequest(BaseModel):
     browser_profile_id: str | None = Field(default=None, description="Browser profile to use for this session.")
+    storage_connection_id: str | None = Field(
+        default=None,
+        description="Optional S3/R2 connection for downloads. Overrides profile and organization defaults.",
+    )
     timeout: int | None = Field(default=60, ge=5, le=60 * 24, description="Session timeout in minutes.")
     proxy_location: ProxyLocation | None = Field(default=None, description=PROXY_LOCATION_DOC_STRING)
     proxy_url: str | None = Field(default=None, description=PROXY_URL_DOC_STRING)
@@ -24,6 +28,8 @@ class PlaywrightSessionResponse(BaseModel):
     browser_session_id: str
     organization_id: str
     browser_profile_id: str | None = None
+    storage_connection_id: str | None = None
+    storage_connection_name: str | None = None
     browser_address: str | None = None
     app_url: str | None = None
     public_app_url: str | None = None
@@ -74,6 +80,7 @@ class PlaywrightActionRequest(BaseModel):
         "screenshot",
         "snapshot",
         "extract",
+        "download",
     ]
     url: str | None = None
     selector: str | None = None
@@ -93,6 +100,11 @@ class PlaywrightActionRequest(BaseModel):
     timeout_ms: int = Field(default=30_000, ge=100, le=300_000)
     wait_seconds: float = Field(default=1, ge=0, le=300)
     full_page: bool = True
+    filename: str | None = Field(
+        default=None,
+        max_length=255,
+        description="Optional filename override for the uploaded download.",
+    )
 
 
 class PlaywrightActionResponse(BaseModel):

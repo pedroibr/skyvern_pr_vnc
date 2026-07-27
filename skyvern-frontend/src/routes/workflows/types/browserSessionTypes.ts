@@ -6,6 +6,7 @@ interface BrowserSession {
   runnable_id: string | null;
   runnable_type: string | null;
   started_at: string | null;
+  storage_connection_id: string | null;
   timeout: number | null;
   vnc_streaming_supported: boolean;
 }

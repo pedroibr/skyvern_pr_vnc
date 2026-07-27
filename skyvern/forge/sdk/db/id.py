@@ -44,6 +44,7 @@ CREDENTIAL_PREFIX = "cred"
 DEBUG_SESSION_PREFIX = "ds"
 FOLDER_PREFIX = "fld"
 BROWSER_PROFILE_PREFIX = "bp"
+BROWSER_SESSION_DOWNLOAD_PREFIX = "dl"
 ORGANIZATION_BITWARDEN_COLLECTION_PREFIX = "obc"
 TASK_V2_ID = "tsk_v2"
 THOUGHT_ID = "ot"
@@ -51,6 +52,7 @@ ORGANIZATION_AUTH_TOKEN_PREFIX = "oat"
 ORG_PREFIX = "o"
 OUTPUT_PARAMETER_PREFIX = "op"
 PERSISTENT_BROWSER_SESSION_ID = "pbs"
+STORAGE_CONNECTION_PREFIX = "stg"
 SCRIPT_FILE_PREFIX = "sf"
 SCRIPT_REVISION_PREFIX = "sr"
 SCRIPT_PREFIX = "s"
@@ -208,6 +210,16 @@ def generate_persistent_browser_session_id() -> str:
 def generate_browser_profile_id() -> str:
     int_id = generate_id()
     return f"{BROWSER_PROFILE_PREFIX}_{int_id}"
+
+
+def generate_browser_session_download_id() -> str:
+    int_id = generate_id()
+    return f"{BROWSER_SESSION_DOWNLOAD_PREFIX}_{int_id}"
+
+
+def generate_storage_connection_id() -> str:
+    int_id = generate_id()
+    return f"{STORAGE_CONNECTION_PREFIX}_{int_id}"
 
 
 def generate_task_run_id() -> str:

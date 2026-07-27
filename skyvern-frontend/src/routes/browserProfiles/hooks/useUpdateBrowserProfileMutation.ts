@@ -21,6 +21,7 @@ function useUpdateBrowserProfileMutation({
       proxyUrl,
       openrouterApiKey,
       clearOpenrouterApiKey,
+      defaultStorageConnectionId,
     }: {
       browserProfileId: string;
       name: string;
@@ -28,6 +29,7 @@ function useUpdateBrowserProfileMutation({
       proxyUrl: string | null;
       openrouterApiKey: string | null;
       clearOpenrouterApiKey: boolean;
+      defaultStorageConnectionId: string | null;
     }) => {
       const client = await getClient(credentialGetter, "sans-api-v1");
       return client.patch<string, { data: BrowserProfile }>(
@@ -38,6 +40,7 @@ function useUpdateBrowserProfileMutation({
           proxy_url: proxyUrl,
           openrouter_api_key: openrouterApiKey,
           clear_openrouter_api_key: clearOpenrouterApiKey,
+          default_storage_connection_id: defaultStorageConnectionId,
         },
       );
     },

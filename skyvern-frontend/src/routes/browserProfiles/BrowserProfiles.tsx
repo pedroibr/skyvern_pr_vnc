@@ -45,6 +45,7 @@ import { type BrowserProfile } from "@/routes/browserProfiles/types";
 import { useBrowserSessionsQuery } from "@/routes/browserSessions/hooks/useBrowserSessionsQuery";
 import { CopyText } from "@/routes/workflows/editor/Workspace";
 import { basicTimeFormat } from "@/util/timeFormat";
+import { StorageConnectionSelect } from "@/routes/storageConnections/StorageConnectionSelect";
 
 type ProfileFormState = {
   name: string;
@@ -53,12 +54,14 @@ type ProfileFormState = {
   proxyUrl: string;
   openrouterApiKey: string;
   clearOpenrouterApiKey: boolean;
+  defaultStorageConnectionId: string | null;
 };
 
 type OpenSessionFormState = {
   proxyLocation: ProxyLocation;
   proxyUrl: string;
   timeoutMinutes: number;
+  storageConnectionId: string | null;
 };
 
 type DrawerMode = "create" | "edit" | "openSession" | null;
@@ -70,12 +73,14 @@ const defaultCreateFormState: ProfileFormState = {
   proxyUrl: "",
   openrouterApiKey: "",
   clearOpenrouterApiKey: false,
+  defaultStorageConnectionId: null,
 };
 
 const defaultOpenSessionFormState: OpenSessionFormState = {
   proxyLocation: ProxyLocation.None,
   proxyUrl: "",
   timeoutMinutes: 60,
+  storageConnectionId: null,
 };
 
 function normalizeOptionalString(value: string): string | null {
@@ -125,15 +130,14 @@ function BrowserProfiles() {
     },
   });
   const deleteBrowserProfileMutation = useDeleteBrowserProfileMutation();
-  const openBrowserProfileSessionMutation = useOpenBrowserProfileSessionMutation(
-    {
+  const openBrowserProfileSessionMutation =
+    useOpenBrowserProfileSessionMutation({
       onSuccess: () => {
         setDrawerMode(null);
         setOpenSessionProfile(null);
         setOpenSessionForm(defaultOpenSessionFormState);
       },
-    },
-  );
+    });
 
   function handleDeleteProfile(profile: BrowserProfile) {
     if (
@@ -155,6 +159,7 @@ function BrowserProfiles() {
       proxyUrl: profile.proxy_url ?? "",
       openrouterApiKey: "",
       clearOpenrouterApiKey: false,
+      defaultStorageConnectionId: profile.default_storage_connection_id,
     });
     setDrawerMode("edit");
   }
@@ -222,6 +227,9 @@ function BrowserProfiles() {
                 <TableHead className="w-1/6 text-slate-400">
                   OpenRouter Key
                 </TableHead>
+                <TableHead className="w-1/6 text-slate-400">
+                  Download Bucket
+                </TableHead>
                 <TableHead className="w-1/5 text-slate-400">Created</TableHead>
                 <TableHead className="w-1/5 text-slate-400">ID</TableHead>
                 <TableHead className="w-16 text-right text-slate-400">
@@ -232,11 +240,11 @@ function BrowserProfiles() {
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={7}>Loading...</TableCell>
+                  <TableCell colSpan={8}>Loading...</TableCell>
                 </TableRow>
               ) : profiles.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7}>No browser profiles found</TableCell>
+                  <TableCell colSpan={8}>No browser profiles found</TableCell>
                 </TableRow>
               ) : (
                 profiles.map((profile) => {
@@ -270,6 +278,17 @@ function BrowserProfiles() {
                         ) : (
                           <Badge className="bg-gray-800 text-orange-50 hover:bg-gray-900">
                             None
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {profile.default_storage_connection_id ? (
+                          <Badge className="bg-violet-900 text-violet-50 hover:bg-violet-900/80">
+                            Configured
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-gray-800 text-orange-50 hover:bg-gray-900">
+                            Inherited
                           </Badge>
                         )}
                       </TableCell>
@@ -449,6 +468,16 @@ function BrowserProfiles() {
                         }}
                       />
                     </div>
+                    <StorageConnectionSelect
+                      label="Default Download Bucket"
+                      value={createForm.defaultStorageConnectionId}
+                      onChange={(defaultStorageConnectionId) =>
+                        setCreateForm({
+                          ...createForm,
+                          defaultStorageConnectionId,
+                        })
+                      }
+                    />
                     <Button
                       disabled={
                         createBrowserProfileMutation.isPending ||
@@ -463,10 +492,14 @@ function BrowserProfiles() {
                             createForm.description,
                           ),
                           browserSessionId: createForm.browserSessionId.trim(),
-                          proxyUrl: normalizeOptionalString(createForm.proxyUrl),
+                          proxyUrl: normalizeOptionalString(
+                            createForm.proxyUrl,
+                          ),
                           openrouterApiKey: normalizeOptionalString(
                             createForm.openrouterApiKey,
                           ),
+                          defaultStorageConnectionId:
+                            createForm.defaultStorageConnectionId,
                         });
                       }}
                     >
@@ -574,6 +607,16 @@ function BrowserProfiles() {
                         </label>
                       ) : null}
                     </div>
+                    <StorageConnectionSelect
+                      label="Default Download Bucket"
+                      value={editForm.defaultStorageConnectionId}
+                      onChange={(defaultStorageConnectionId) =>
+                        setEditForm({
+                          ...editForm,
+                          defaultStorageConnectionId,
+                        })
+                      }
+                    />
                     <Button
                       disabled={
                         updateBrowserProfileMutation.isPending ||
@@ -595,8 +638,9 @@ function BrowserProfiles() {
                           openrouterApiKey: normalizeOptionalString(
                             editForm.openrouterApiKey,
                           ),
-                          clearOpenrouterApiKey:
-                            editForm.clearOpenrouterApiKey,
+                          clearOpenrouterApiKey: editForm.clearOpenrouterApiKey,
+                          defaultStorageConnectionId:
+                            editForm.defaultStorageConnectionId,
                         });
                       }}
                     >
@@ -667,6 +711,16 @@ function BrowserProfiles() {
                         }}
                       />
                     </div>
+                    <StorageConnectionSelect
+                      value={openSessionForm.storageConnectionId}
+                      defaultLabel="Use profile or organization default"
+                      onChange={(storageConnectionId) =>
+                        setOpenSessionForm({
+                          ...openSessionForm,
+                          storageConnectionId,
+                        })
+                      }
+                    />
                     <Button
                       disabled={
                         openBrowserProfileSessionMutation.isPending ||
@@ -685,6 +739,8 @@ function BrowserProfiles() {
                             openSessionForm.proxyUrl,
                           ),
                           timeout: openSessionForm.timeoutMinutes,
+                          storageConnectionId:
+                            openSessionForm.storageConnectionId,
                         });
                       }}
                     >

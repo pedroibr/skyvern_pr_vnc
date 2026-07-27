@@ -14,6 +14,7 @@ class BrowserProfile(BaseModel):
     name: str
     description: str | None = None
     proxy_url: str | None = None
+    default_storage_connection_id: str | None = None
     openrouter_api_key: str | None = Field(default=None, exclude=True)
     created_at: datetime
     modified_at: datetime
@@ -35,6 +36,10 @@ class CreateBrowserProfileRequest(BaseModel):
     openrouter_api_key: str | None = Field(
         default=None,
         description="Optional default OpenRouter API key for runs that use this profile.",
+    )
+    default_storage_connection_id: str | None = Field(
+        default=None,
+        description="Optional default S3/R2 storage connection for browser downloads.",
     )
     browser_session_id: str | None = Field(
         default=None, description="Persistent browser session to convert into a profile"
@@ -80,6 +85,10 @@ class UpdateBrowserProfileRequest(BaseModel):
     clear_openrouter_api_key: bool = Field(
         default=False,
         description="Clear the stored default OpenRouter API key for this profile.",
+    )
+    default_storage_connection_id: str | None = Field(
+        default=None,
+        description="Optional default S3/R2 storage connection for browser downloads.",
     )
 
     @field_validator("proxy_url")

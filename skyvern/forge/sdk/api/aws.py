@@ -263,7 +263,11 @@ class AsyncAWSClient:
                 LOG.exception("S3 metadata retrieval failed", uri=uri)
             return None
 
-    async def create_presigned_urls(self, uris: list[str]) -> list[str] | None:
+    async def create_presigned_urls(
+        self,
+        uris: list[str],
+        expires_in: int | None = None,
+    ) -> list[str] | None:
         # https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/client/generate_presigned_url.html
         presigned_urls = []
         try:
@@ -273,7 +277,7 @@ class AsyncAWSClient:
                     url = await client.generate_presigned_url(
                         "get_object",
                         Params={"Bucket": parsed_uri.bucket, "Key": parsed_uri.key},
-                        ExpiresIn=settings.PRESIGNED_URL_EXPIRATION,
+                        ExpiresIn=expires_in or settings.PRESIGNED_URL_EXPIRATION,
                     )
                     presigned_urls.append(url)
 
@@ -281,6 +285,11 @@ class AsyncAWSClient:
         except Exception:
             LOG.exception("Failed to create presigned url for S3 objects.", uris=uris)
             return None
+
+    async def head_bucket(self, bucket: str) -> None:
+        """Validate that the configured credentials can access a bucket."""
+        async with self._s3_client() as client:
+            await client.head_bucket(Bucket=bucket)
 
     async def list_files(self, uri: str) -> list[str]:
         # https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3/paginator/ListObjectsV2.html

@@ -120,7 +120,7 @@ from skyvern.forge.sdk.workflow.models.workflow import (
     WorkflowRunParameter,
     WorkflowRunStatus,
 )
-from skyvern.schemas.runs import GeoTarget, ProxyLocation, ProxyLocationInput, RunEngine, RunType
+from skyvern.schemas.runs import GeoTarget, ProxyLocationInput, RunEngine, RunType
 from skyvern.schemas.scripts import Script, ScriptBlock, ScriptFile, ScriptStatus, WorkflowScript
 from skyvern.schemas.steps import AgentStepOutput
 from skyvern.schemas.workflows import BlockStatus, BlockType, WorkflowStatus
@@ -4347,6 +4347,7 @@ class AgentDB(BaseAlchemyDB):
         description: str | None = None,
         proxy_url: str | None = None,
         openrouter_api_key: str | None = None,
+        default_storage_connection_id: str | None = None,
     ) -> BrowserProfile:
         try:
             async with self.Session() as session:
@@ -4356,6 +4357,7 @@ class AgentDB(BaseAlchemyDB):
                     description=description,
                     proxy_url=proxy_url,
                     openrouter_api_key=openrouter_api_key,
+                    default_storage_connection_id=default_storage_connection_id,
                 )
                 session.add(browser_profile)
                 await session.commit()
@@ -4437,6 +4439,8 @@ class AgentDB(BaseAlchemyDB):
         proxy_url: str | None = None,
         openrouter_api_key: str | None = None,
         clear_openrouter_api_key: bool = False,
+        default_storage_connection_id: str | None = None,
+        update_default_storage_connection: bool = False,
     ) -> BrowserProfile:
         try:
             async with self.Session() as session:
@@ -4452,6 +4456,8 @@ class AgentDB(BaseAlchemyDB):
                 browser_profile.name = name
                 browser_profile.description = description
                 browser_profile.proxy_url = proxy_url
+                if update_default_storage_connection:
+                    browser_profile.default_storage_connection_id = default_storage_connection_id
                 if clear_openrouter_api_key:
                     browser_profile.openrouter_api_key = None
                 elif openrouter_api_key:
@@ -4614,6 +4620,7 @@ class AgentDB(BaseAlchemyDB):
         self,
         organization_id: str,
         browser_profile_id: str | None = None,
+        storage_connection_id: str | None = None,
         runnable_type: str | None = None,
         runnable_id: str | None = None,
         timeout_minutes: int | None = None,
@@ -4630,6 +4637,7 @@ class AgentDB(BaseAlchemyDB):
                 browser_session = PersistentBrowserSessionModel(
                     organization_id=organization_id,
                     browser_profile_id=browser_profile_id,
+                    storage_connection_id=storage_connection_id,
                     runnable_type=runnable_type,
                     runnable_id=runnable_id,
                     timeout_minutes=timeout_minutes,
