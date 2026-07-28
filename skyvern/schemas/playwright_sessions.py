@@ -113,6 +113,10 @@ class PlaywrightActionResponse(BaseModel):
     current_url: str | None = None
     title: str | None = None
     result: Any | None = None
+    download_url: str | None = Field(
+        default=None,
+        description="Signed URL returned at the top level for a successful download action.",
+    )
     screenshot_base64: str | None = None
     snapshot: dict[str, Any] | None = None
     error: str | None = None

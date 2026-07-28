@@ -232,9 +232,13 @@ Observações:
 - `snapshot` retorna texto e até 75 elementos interativos.
 - Falhas de ação são convertidas em resposta com
   `status: "failed"`; normalmente não se deve depender apenas do status HTTP.
-- `download` arma `page.expect_download()` antes do clique, salva uma cópia
-  temporária, envia o arquivo ao bucket S3/R2 resolvido para a sessão e retorna
-  metadados com URL assinada.
+- `download` arma `page.expect_download()` antes do clique, usa o caminho do
+  arquivo concluído fornecido pelo Playwright (com `save_as` como fallback),
+  valida que o arquivo e o objeto remoto não estão vazios e têm o mesmo
+  tamanho, envia ao bucket S3/R2 resolvido para a sessão e retorna metadados
+  com URL assinada;
+- a URL de download aparece tanto em `download_url` no nível superior da
+  resposta quanto em `result.download_url`, para simplificar adaptadores MCP.
 
 ### 6.5 Buckets e downloads
 

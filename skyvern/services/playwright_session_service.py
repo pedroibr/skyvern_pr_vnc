@@ -246,12 +246,16 @@ class PlaywrightSessionService:
             screenshot_base64 = result if request.action == "screenshot" else None
             snapshot = result if request.action == "snapshot" else None
             action_result = None if request.action in {"screenshot", "snapshot"} else result
+            download_url = (
+                result.get("download_url") if request.action == "download" and isinstance(result, dict) else None
+            )
             return PlaywrightActionResponse(
                 action=request.action,
                 status="success",
                 current_url=current_url,
                 title=title,
                 result=action_result,
+                download_url=download_url,
                 screenshot_base64=screenshot_base64,
                 snapshot=snapshot,
             )
@@ -483,8 +487,24 @@ class PlaywrightSessionService:
                 raise RuntimeError(f"Browser download failed: {failure}")
 
             suggested_filename = download.suggested_filename or "download"
-            local_path = temp_dir / "payload"
-            await download.save_as(local_path)
+            local_path: Path | None = None
+            try:
+                browser_download_path = await download.path()
+                if browser_download_path:
+                    candidate = Path(browser_download_path)
+                    if candidate.is_file() and candidate.stat().st_size > 0:
+                        local_path = candidate
+            except Exception:
+                LOG.warning(
+                    "Unable to resolve the browser download path; falling back to save_as",
+                    browser_session_id=browser_session.persistent_browser_session_id,
+                    exc_info=True,
+                )
+
+            if local_path is None:
+                local_path = temp_dir / "payload"
+                await download.save_as(local_path)
+
             response = await storage_connection_service.upload_browser_download(
                 browser_session=browser_session,
                 local_file_path=str(local_path),
@@ -1033,8 +1053,7 @@ class PlaywrightSessionService:
             storage_connection_id=browser_session.storage_connection_id,
         )
         app_url = (
-            f"{settings.SKYVERN_APP_URL.rstrip('/')}"
-            f"/browser-session/{browser_session.persistent_browser_session_id}"
+            f"{settings.SKYVERN_APP_URL.rstrip('/')}/browser-session/{browser_session.persistent_browser_session_id}"
         )
         return PlaywrightSessionResponse(
             playwright_session_id=browser_session.persistent_browser_session_id,

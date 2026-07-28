@@ -349,6 +349,12 @@ class StorageConnectionService:
                 "Choose a bucket when opening the session or configure a default bucket."
             )
 
+        if not os.path.isfile(local_file_path):
+            raise ValueError("The completed browser download file was not found.")
+        size_bytes = os.path.getsize(local_file_path)
+        if size_bytes <= 0:
+            raise ValueError("The completed browser download is empty and was not uploaded.")
+
         connection = await self._get_connection_model(
             organization_id=browser_session.organization_id,
             storage_connection_id=storage_connection_id,
@@ -362,7 +368,6 @@ class StorageConnectionService:
             filename=filename,
         )
         content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-        size_bytes = os.path.getsize(local_file_path)
         checksum = calculate_sha256_for_file(local_file_path)
 
         async with app.DATABASE.Session() as session:
@@ -396,6 +401,12 @@ class StorageConnectionService:
                 raise_exception=True,
                 content_type=content_type,
             )
+            uploaded_object = await client.get_object_info(uri)
+            uploaded_size = int(uploaded_object.get("ContentLength", -1))
+            if uploaded_size != size_bytes:
+                raise RuntimeError(
+                    f"Uploaded object size mismatch: expected {size_bytes} bytes, got {uploaded_size} bytes."
+                )
         except Exception as exc:
             LOG.exception(
                 "Browser download upload failed",

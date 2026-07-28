@@ -346,6 +346,7 @@ Resposta:
   "status": "success",
   "current_url": "https://example.com/reports",
   "title": "Reports",
+  "download_url": "https://...r2.cloudflarestorage.com/...?X-Amz-Signature=...",
   "result": {
     "download_id": "dl_123456",
     "browser_session_id": "pbs_123456",
@@ -364,8 +365,13 @@ Resposta:
 }
 ```
 
-A URL assinada e um bearer token temporario. Nao a registre em logs nem a
-compartilhe alem do destinatario esperado.
+A URL aparece no campo de conveniencia `download_url` no nivel superior e
+tambem em `result.download_url`. Ela e um bearer token temporario. Nao a
+registre em logs nem a compartilhe alem do destinatario esperado.
+
+O backend usa o arquivo concluido retornado por `download.path()` quando
+disponivel e valida o tamanho local e remoto. Arquivos vazios ou uploads cujo
+tamanho nao coincide nao recebem status `ready`.
 
 Para listar downloads sem gerar novas URLs:
 
@@ -792,7 +798,9 @@ Inputs:
 - `timeout_ms` opcional
 - `filename` opcional
 
-O MCP deve devolver `result` sem baixar nem converter o arquivo para base64.
+O MCP deve devolver `download_url` ao agente sem baixar nem converter o arquivo
+para base64. Adaptadores anteriores podem usar `result.download_url` como
+fallback; ambos os campos contem a mesma URL.
 
 ## Resposta de Action
 
